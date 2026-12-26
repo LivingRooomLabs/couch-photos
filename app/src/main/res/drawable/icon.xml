@@ -1,3 +1,6 @@
+<!-- Modified from Ambient TV (Apache-2.0, see LICENSE-APACHE and NOTICE) by LivingRooomLabs in 2026.
+     Changes Copyright 2026 LivingRooomLabs.
+     SPDX-License-Identifier: AGPL-3.0-only AND Apache-2.0 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
   <path android:pathData="M0,0h108v108h-108z" android:fillColor="#0F2F4F"/>
   <group android:translateX="18" android:translateY="16" android:scaleX="0.6" android:scaleY="0.6">

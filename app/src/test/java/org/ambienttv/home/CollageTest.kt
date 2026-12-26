@@ -1,3 +1,5 @@
+// Copyright 2026 LivingRooomLabs
+// SPDX-License-Identifier: AGPL-3.0-only
 package org.ambienttv.home
 
 import org.junit.Assert.*

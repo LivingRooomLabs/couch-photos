@@ -1,8 +1,18 @@
 Couch Photos
+Copyright 2026 LivingRooomLabs
+Licensed under the GNU Affero General Public License, version 3 (LICENSE).
+Parts from other projects, listed below, keep their own licenses. Files changed
+from Ambient TV say so at the top; files without such a note are unchanged and
+under the Apache License 2.0 (LICENSE-APACHE).
+Source code: https://github.com/LivingRooomLabs/couch-photos
+
 A modified version of Ambient TV, https://github.com/TheLaughingGod1986/ambient-tv
 Changes: the home screen, Plex and Continue Watching parts were removed; random
 selection from all photos or several people, Shared Space, and Couch Queue's
 colours, fonts and logo were added; the application ID and plugin ID are new.
+Kotlin libraries, Copyright JetBrains s.r.o. and Kotlin contributors, and
+AndroidX Annotation, Copyright The Android Open Source Project, are used under
+the Apache License 2.0.
 Space Grotesk and IBM Plex Sans are used under the SIL Open Font License 1.1.
 
 Ambient TV

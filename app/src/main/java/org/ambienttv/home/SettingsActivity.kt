@@ -1,3 +1,6 @@
+// Modified from Ambient TV (Apache-2.0, see LICENSE-APACHE and NOTICE) by LivingRooomLabs in 2026.
+// Changes Copyright 2026 LivingRooomLabs.
+// SPDX-License-Identifier: AGPL-3.0-only AND Apache-2.0
 package org.ambienttv.home
 
 import android.app.Activity
@@ -247,6 +250,8 @@ class SettingsActivity : Activity() {
   note("When on, these coordinates are sent to Open-Meteo. Weather data: open-meteo.com, CC BY 4.0.",content)
   heading("Projectivy",content)
   note("Couch Photos can also be Projectivy's wallpaper: choose it in Projectivy's wallpaper settings. Projectivy stays your home screen.",content)
+  heading("About",content)
+  button("Licenses",content) { startActivity(android.content.Intent(this,LicensesActivity::class.java)) }
  }
  override fun onDestroy() { phone?.stop(); phone=null; worker.shutdown(); super.onDestroy() }
 }

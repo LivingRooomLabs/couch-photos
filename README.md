@@ -18,7 +18,7 @@ Couch Queue's look. It works alongside Projectivy Launcher, which stays the home
 
 ## Set up
 
-1. Install `app/build/outputs/apk/debug/app-debug.apk` on the TV and open **Couch Photos**.
+1. Install the APK from [Releases](https://github.com/LivingRooomLabs/couch-photos/releases) on the TV and open **Couch Photos**.
 2. Enter the NAS address, then sign in on the TV or from a phone with the address shown.
 3. Choose **All photos** or **Only people I choose**.
 4. Choose Couch Photos under the TV's Screen saver settings. Some Google TV devices list only their own; then, from a
@@ -40,8 +40,12 @@ Synology's photo interface is not officially documented, so a NAS update could n
 
 Needs JDK 17 or newer and Android SDK 35.
 
-## Credits
+## License
 
-Based on [Ambient TV](https://github.com/TheLaughingGod1986/ambient-tv) (Apache 2.0), with its home screen, Plex and
-Continue Watching parts removed. See `NOTICE` and `LICENSE`. Fonts: Space Grotesk and IBM Plex Sans, under the SIL
-Open Font License (`app/src/main/assets/fonts`).
+[GNU AGPL-3.0](LICENSE). You may use, change and share this software, but if you distribute it, or run a modified
+version as a network service, you must publish your full source code under the same license.
+
+It is based on [Ambient TV](https://github.com/TheLaughingGod1986/ambient-tv), with its home screen, Plex and Continue
+Watching parts removed. The original parts stay under the [Apache License 2.0](LICENSE-APACHE); files changed from it
+say so at the top. The fonts, Space Grotesk and IBM Plex Sans, are under the SIL Open Font License
+(`app/src/main/assets/fonts`). See [NOTICE](NOTICE) for all credits. The app shows the same texts under **Licenses**.
