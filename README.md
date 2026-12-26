@@ -11,8 +11,8 @@ Couch Queue's look. It works alongside Projectivy Launcher, which stays the home
 - **Personal Space, Shared Space or both.**
 - **150 photos at a time** are kept on the TV, so it also works while the NAS is off. A new random set is drawn when
   they have all been shown, or after 6 hours.
-- **Full screen, collage or framed.** A collage shows 4 or 6 whole, uncropped photos and
-  changes one at a time.
+- **Full screen, collage or framed.** A collage shows 3 to 6 whole, uncropped photos and
+  changes one at a time. The number can also vary at random.
 - **You set the pace.** Each photo stays from 10 seconds to 10 minutes. Set this and the layout under **Number of
   photos and timing**.
 - **Use your phone.** Scan the QR code on the settings screen to sign in, or to choose people, layout and timing.

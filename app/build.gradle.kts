@@ -5,7 +5,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "org.ambienttv.home"
  compileSdk = 35
- defaultConfig { applicationId = "com.couchqueue.photos"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "1.0.2" }
+ defaultConfig { applicationId = "com.couchqueue.photos"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "1.0.3" }
  val releaseStore = providers.environmentVariable("AMBIENT_KEYSTORE").orNull
  signingConfigs {
   if (releaseStore != null) create("distribution") {

@@ -68,8 +68,10 @@ class PhotoDreamService:DreamService() {
   heroStyle=style=="hero"
   // The arrangement is mirrored at random each time, which also spares the screen from fixed lines.
   val random=Random()
+  val tiles=getSharedPreferences("dream",0).getInt("tiles",4).takeIf{it in CollagePolicy.counts || it==CollagePolicy.MIXED} ?: 4
+  mixed=tiles==CollagePolicy.MIXED
   picture=when(style){
-   "collage"->CollageView(this,CollagePolicy.cells(getSharedPreferences("dream",0).getInt("tiles",4),CollageTiles.uprightShare(Photos.currentFiles(this)),random.nextBoolean(),random.nextBoolean()))
+   "collage"->CollageView(this,CollagePolicy.cells(if(mixed)CollagePolicy.nextCount(0,random) else tiles,CollageTiles.uprightShare(Photos.currentFiles(this)),random.nextBoolean(),random.nextBoolean()))
    "classic"->DreamView(this)
    else->HeroDreamView(this)
   }
@@ -84,7 +86,7 @@ class PhotoDreamService:DreamService() {
   stay=AppPreferences.photoSeconds(this)*1000L
   val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
   if(audio.isMusicActive) { finish();return }
-  active=true;generation++;nextFrame=0;onTiles=arrayOfNulls(0);turns.clear()
+  active=true;generation++;nextFrame=0;onTiles=arrayOfNulls(0);turns.clear();rounds=0
   val files=Photos.currentFiles(this);sequenceGeneration=files.firstOrNull()?.name?.substringBefore('-').orEmpty()
   val sequencePrefs=getSharedPreferences("dream",0)
   startIndex=PhotoPoolPolicy.startCursor(sequencePrefs.getString("cursorGeneration","").orEmpty(),sequenceGeneration,sequencePrefs.getInt("cursor",0),files.size)
@@ -95,6 +97,9 @@ class PhotoDreamService:DreamService() {
  private var onTiles=arrayOfNulls<String>(0)
  private var turns=mutableListOf<Int>()
  private var lastTurn=-1
+ /** True when the number of photos in the collage varies; [rounds] counts how often every place has changed. */
+ private var mixed=false
+ private var rounds=0
  /** Changes one place of the collage, or fills every place the first time. */
  private fun renderTile(collage:CollageView) {
   rendering=true
@@ -104,18 +109,24 @@ class PhotoDreamService:DreamService() {
   val currentGeneration=files.first().name.substringBefore('-')
   if(currentGeneration!=sequenceGeneration){sequenceGeneration=currentGeneration;startIndex=0}
   if(onTiles.size!=collage.cells.size)onTiles=arrayOfNulls(collage.cells.size)
-  val places=if(onTiles.any{it==null})onTiles.indices.filter{onTiles[it]==null} else {
-   if(turns.isEmpty())turns=CollagePolicy.round(collage.cells.size,lastTurn,Random()).toMutableList()
+  val full=onTiles.none{it==null}
+  val another=mixed && full && turns.isEmpty() && rounds>=CollagePolicy.ROUNDS
+  val number=if(another)CollagePolicy.nextCount(onTiles.size,Random()) else onTiles.size
+  val places=if(another)(0 until number).toList() else if(!full)onTiles.indices.filter{onTiles[it]==null} else {
+   if(turns.isEmpty()){turns=CollagePolicy.round(number,lastTurn,Random()).toMutableList();rounds++}
    lastTurn=turns.removeAt(0);listOf(lastTurn)
   }
+  // The photos that came last get some more time before the whole arrangement changes.
+  if(mixed && full && turns.isEmpty() && rounds>=CollagePolicy.ROUNDS && !another)nextFrame=SystemClock.elapsedRealtime()+maxOf(stay/2,CollagePolicy.interval(number,stay))
   val start=startIndex;val showing=onTiles.filterNotNull().toMutableSet()
   worker.execute {
-   val tiles=mutableListOf<Pair<String,CollageTile>>();var at=start
+   val tiles=mutableListOf<Pair<String,CollageTile>>();var at=start;var cells=collage.cells
    try {
     val names=files.map{it.name}
     val times=try{org.json.JSONObject(getSharedPreferences("state",0).getString("photoTimes","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    if(another){val random=Random();cells=CollagePolicy.cells(number,CollageTiles.uprightShare(files),random.nextBoolean(),random.nextBoolean())}
     for(place in places) {
-     val cell=collage.cells[place]
+     val cell=cells[place]
      val slide=sequence.pick(names,at,showing){CollageTiles.upright(files[it])==cell.upright}
      at+=slide.advance
      val name=names[slide.main];val now=System.currentTimeMillis()
@@ -126,7 +137,10 @@ class PhotoDreamService:DreamService() {
    handler.post {
     rendering=false
     if(!active || token!=generation){tiles.forEach{it.second.bitmap.recycle()};return@post}
-    tiles.forEach{(name,tile)->onTiles[tile.place]=name;collage.put(tile)}
+    if(another) {
+     rounds=0;lastTurn=-1
+     if(tiles.isNotEmpty()){onTiles=arrayOfNulls(number);tiles.forEach{(name,tile)->onTiles[tile.place]=name};collage.rearrange(cells,tiles.map{it.second})}
+    } else tiles.forEach{(name,tile)->onTiles[tile.place]=name;collage.put(tile)}
     moveOn(at-start,files.size,currentGeneration)
    }
   }

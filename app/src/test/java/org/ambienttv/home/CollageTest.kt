@@ -18,6 +18,22 @@ class CollageTest {
   fun uprights(count:Int,share:Float)=CollagePolicy.cells(count,share).count{it.upright}
   assertEquals(listOf(0,1,2,4),listOf(0f,.25f,.5f,1f).map{uprights(4,it)});assertEquals(listOf(0,2,4),listOf(0f,.35f,.8f).map{uprights(6,it)})
  }
+ @Test fun threePhotosAreTwoStackedBesideOneWholeHalf() {
+  for(share in listOf(0f,1f))for(mirror in listOf(false,true)) {
+   val cells=CollagePolicy.cells(3,share,mirror);val large=cells.single{it.height>1000};val small=cells-large
+   assertTrue(large.upright);assertTrue(small.none{it.upright})
+   assertEquals("Stacked",1,small.map{it.left}.toSet().size);assertEquals("Equal halves",setOf(939),cells.map{it.width}.toSet())
+   assertEquals("Either side",mirror,large.left<960);assertEquals(large.height,small.sumOf{it.height}+14)
+  }
+ }
+ @Test fun fivePhotosFollowTheMixToo() {
+  assertEquals(listOf(0,1,2,5),listOf(0f,.2f,.4f,1f).map{share->CollagePolicy.cells(5,share).count{it.upright}})
+ }
+ @Test fun aVaryingNumberReachesAllAndNeverRepeats() {
+  val random=Random(3);var count=0;val seen=mutableSetOf<Int>()
+  repeat(300){val next=CollagePolicy.nextCount(count,random);assertNotEquals(count,next);seen.add(next);count=next}
+  assertEquals(setOf(3,4,5,6),seen)
+ }
  @Test fun placesChangeOneAtATimeAndNeverTwiceRunning() {
   val random=Random(2);var last=-1
   repeat(500){val round=CollagePolicy.round(6,last,random);assertEquals((0..5).toList(),round.sorted());assertNotEquals(last,round.first());last=round.last()}

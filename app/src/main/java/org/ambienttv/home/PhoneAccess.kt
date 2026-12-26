@@ -14,8 +14,11 @@ internal class PhotoLayout(val text:String,val style:String,val amount:Int) {
  companion object {
   val all=listOf(
    PhotoLayout("1 photo, full screen (upright photos sit side by side)","hero",0),
+   PhotoLayout("3 photos, two stacked beside one large, changes one at a time","collage",3),
    PhotoLayout("4 photos, collage that changes one at a time","collage",4),
+   PhotoLayout("5 photos, collage that changes one at a time","collage",5),
    PhotoLayout("6 photos, collage that changes one at a time","collage",6),
+   PhotoLayout("3 to 6 photos, collage that varies the number at random","collage",CollagePolicy.MIXED),
    PhotoLayout("1 to 3 photos, framed, chosen to fit","classic",0),
    PhotoLayout("1 photo, framed","classic",1),PhotoLayout("2 photos, framed","classic",2),PhotoLayout("3 photos, framed","classic",3))
   fun current(c:Context):PhotoLayout {

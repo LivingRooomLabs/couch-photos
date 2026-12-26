@@ -18,7 +18,13 @@ internal data class CollageCell(val left:Int,val top:Int,val width:Int,val heigh
 }
 internal object CollagePolicy {
  const val EDGE=14
- val counts=listOf(4,6)
+ val counts=listOf(3,4,5,6)
+ /** Saved in place of a number of photos when the number itself should vary. */
+ const val MIXED=0
+ /** With a varying number, how many times every place changes before the next arrangement. */
+ const val ROUNDS=2
+ /** Any of the numbers at random, but not the one just shown. */
+ fun nextCount(current:Int,random:Random)=counts.filter{it!=current}.let{it[random.nextInt(it.size)]}
  /**
   * Arrangements for a number of photos, from all landscape to mostly upright. Photos are always shown whole, so
   * an arrangement that suits the photos leaves the least empty space around them.
@@ -26,6 +32,14 @@ internal object CollagePolicy {
  fun arrangements(count:Int):List<List<CollageCell>> {
   fun row(top:Int,height:Int,vararg widths:Int):List<CollageCell>{var x=EDGE;return widths.map{w->CollageCell(x,top,w,height).also{x+=w+EDGE}}}
   val low=EDGE+519+EDGE
+  // Two photos stacked on one half, and one with the other half to itself.
+  if(count==3)return listOf(listOf(CollageCell(EDGE,EDGE,939,519),CollageCell(EDGE,low,939,519),CollageCell(967,EDGE,939,1052)))
+  if(count==5)return listOf(
+   row(EDGE,519,621,621,622)+row(low,519,939,939),
+   listOf(CollageCell(14,14,594,519),CollageCell(622,14,594,519),CollageCell(14,547,594,519),CollageCell(622,547,594,519),CollageCell(1230,14,676,1052)),
+   row(EDGE,519,738,563,563)+row(low,519,939,939),
+   listOf(CollageCell(14,14,462,1052),CollageCell(490,14,462,1052),CollageCell(966,14,462,1052),CollageCell(1442,14,464,519),CollageCell(1442,547,464,519))
+  )
   return if(count==4)listOf(
    row(EDGE,519,939,939)+row(low,519,939,939),
    listOf(CollageCell(14,14,1178,700),CollageCell(14,728,582,338),CollageCell(610,728,582,338),CollageCell(1206,14,700,1052)),
@@ -79,12 +93,14 @@ internal object CollageTiles {
 }
 
 /** Several photos on Couch Queue's navy. Each place fades to its next photo by itself while the others stay still. */
-internal class CollageView(c:Context,val cells:List<CollageCell>):View(c),SaverDisplay {
+internal class CollageView(c:Context,cells:List<CollageCell>):View(c),SaverDisplay {
+ var cells=cells;private set
  private companion object {const val FADE_MS=900f;const val CORNER=12f}
  private class Look(val clip:Path,val foot:Shader)
  private val looks=WeakHashMap<CollageTile,Look>()
  private class Place(var now:CollageTile?=null,var before:CollageTile?=null,var changedAt:Long=0)
- private val places=cells.map{Place()}
+ private var places=cells.map{Place()}
+ private var leaving=emptyList<CollageTile>();private var leftAt=0L
  private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  private val shade=Paint()
  private val sans=CouchTheme.sans(c,500);private val brand=CouchTheme.brand(c)
@@ -109,7 +125,15 @@ internal class CollageView(c:Context,val cells:List<CollageCell>):View(c),SaverD
   if(motionEnabled)place.before=place.now else place.now?.bitmap?.recycle()
   place.now=tile;place.changedAt=SystemClock.elapsedRealtime();invalidate()
  }
- override fun clear(){motionEnabled=false;places.forEach{it.now?.bitmap?.recycle();it.before?.bitmap?.recycle();it.now=null;it.before=null}}
+ /** Fades the whole screen to another arrangement, which may hold another number of photos. */
+ fun rearrange(next:List<CollageCell>,tiles:List<CollageTile>) {
+  dropLeaving();places.forEach{it.before?.bitmap?.recycle()}
+  val old=places.mapNotNull{it.now}
+  if(motionEnabled)leaving=old else old.forEach{it.bitmap.recycle()}
+  leftAt=SystemClock.elapsedRealtime();cells=next;places=next.map{Place()};tiles.forEach{put(it)};invalidate()
+ }
+ private fun dropLeaving(){leaving.forEach{it.bitmap.recycle()};leaving=emptyList()}
+ override fun clear(){motionEnabled=false;dropLeaving();places.forEach{it.now?.bitmap?.recycle();it.before?.bitmap?.recycle();it.now=null;it.before=null}}
  private fun look(tile:CollageTile)=looks.getOrPut(tile){
   val r=RectF(tile.at.left.toFloat(),tile.at.top.toFloat(),(tile.at.left+tile.at.width).toFloat(),(tile.at.top+tile.at.height).toFloat())
   Look(Path().apply{addRoundRect(r,CORNER,CORNER,Path.Direction.CW)},LinearGradient(0f,r.bottom-90f,0f,r.bottom,Color.TRANSPARENT,Color.argb(150,8,25,42),Shader.TileMode.CLAMP))
@@ -130,6 +154,10 @@ internal class CollageView(c:Context,val cells:List<CollageCell>):View(c),SaverD
   canvas.drawColor(CouchTheme.BG);val scale=min(width/1920f,height/1080f)
   canvas.save();canvas.translate((width-1920*scale)/2,(height-1080*scale)/2);canvas.scale(scale,scale)
   val now=SystemClock.elapsedRealtime();var fading=false
+  if(leaving.isNotEmpty()) {
+   val gone=((now-leftAt)/FADE_MS).coerceIn(0f,1f)
+   if(gone<1f){fading=true;leaving.forEach{drawTile(canvas,it,((1-gone)*255).toInt())}} else dropLeaving()
+  }
   for(place in places) {
    val tile=place.now ?: continue
    val done=if(motionEnabled)((now-place.changedAt)/FADE_MS).coerceIn(0f,1f) else 1f
