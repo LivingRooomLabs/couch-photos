@@ -17,11 +17,15 @@ import java.util.concurrent.Executors
 class SettingsActivity : Activity() {
  private val worker = Executors.newSingleThreadExecutor()
  private var phone: PhoneSignInServer? = null
+ private var phoneAddress: String? = null
+ private var phoneSignIn: (String,Boolean,String,String,String)->Boolean = { _,_,_,_,_ -> false }
+ private var nasAddress: ()->Pair<String,Boolean> = { "" to false }
  private lateinit var status: TextView
  private lateinit var signIn: Button
  private lateinit var peopleBox: LinearLayout
  private lateinit var peopleSection: LinearLayout
  private var peopleLoading=false
+ private var signingIn=false
  private fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
  private fun say(text: String) = runOnUiThread { if(!isDestroyed)status.text=text }
 
@@ -62,6 +66,12 @@ class SettingsActivity : Activity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   CouchTheme.protect(window)
+  phone=PhoneSignInServer(::phonePage).also { phoneAddress=it.start() }
+  build()
+ }
+
+ /** Lays out the screen from what is saved. Called again after the phone changes something. */
+ private fun build() {
   window.statusBarColor=CouchTheme.BG; window.navigationBarColor=CouchTheme.BG
   val root = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(dp(48),dp(28),dp(48),0); setBackgroundColor(CouchTheme.BG) }
   setContentView(root)
@@ -75,10 +85,54 @@ class SettingsActivity : Activity() {
   label("Couch Photos",name,28f,face=CouchTheme.brand(this,700))
   status = label(Photos.status(this),intro,17f).apply { setPadding(0,dp(14),0,dp(14)) }
 
-  val signedIn = Vault(this).read()!=null && !AppPreferences.demo(this)
-  if(signedIn) { showSection(content); signInSection(content,intro) } else { signInSection(content,intro); showSection(content) }
+  phoneAddress?.let { phoneSection(it,intro) }
+  val signedIn = signedIn()
+  if(signedIn) { showSection(content); signInSection(content) } else { signInSection(content); showSection(content) }
   screensaverSection(content)
-  if(signedIn) { loadPeople(); Photos.refresh(applicationContext,false,{ say(it) }) { say(it) } }
+  if(signedIn && !built) { loadPeople(); Photos.refresh(applicationContext,false,{ say(it) }) { say(it) } }
+  built=true
+ }
+ private var built=false
+ private fun signedIn()=Vault(this).read()!=null && !AppPreferences.demo(this)
+
+ private fun phoneSection(address: String, intro: LinearLayout) {
+  label("Use your phone",intro,18f,face=CouchTheme.brand(this,700))
+  note("On the same Wi-Fi, scan this to sign in or change these settings.",intro)
+  val code=PhoneAccess.qr(address)
+  intro.addView(ImageView(this).apply { setImageBitmap(code); contentDescription="QR code for $address"; scaleType=ImageView.ScaleType.FIT_XY },LinearLayout.LayoutParams(dp(148),dp(148)).apply { topMargin=dp(4); bottomMargin=dp(4) })
+  label(address,intro,16f,CouchTheme.COUCH,CouchTheme.sans(this,600))
+  note("Not encrypted, and only while this screen is open.",intro)
+ }
+
+ /** Runs [work] on the screen's thread and waits for it; null if the screen is busy or gone. */
+ private fun <T> onScreen(work: ()->T): T? {
+  val task=java.util.concurrent.FutureTask(work)
+  runOnUiThread(task)
+  return try { task.get(5,java.util.concurrent.TimeUnit.SECONDS) } catch(_: Exception) { null }
+ }
+
+ /** Answers the phone. Runs on the phone server's threads. */
+ private fun phonePage(place: String, form: List<Pair<String,String>>?): String {
+  val root=phone?.root.orEmpty()
+  if(place=="signin" || !signedIn()) {
+   if(form==null) return (onScreen { nasAddress() } ?: ("" to false)).let { PhoneSignInPolicy.page("",it.first,it.second) }
+   val sent=form.toMap(); val address=sent["a"].orEmpty().trim(); val http=sent["h"]!=null
+   val fields=PhoneSignInPolicy.signIn(sent) ?: return PhoneSignInPolicy.page("Enter your username and password.",address,http)
+   if(onScreen { phoneSignIn(address,http,fields.first,fields.second,fields.third) }!=true) return PhoneSignInPolicy.result("The TV is busy with an earlier sign-in. Try again in a moment.",root)
+   val until=System.currentTimeMillis()+60000
+   while(System.currentTimeMillis()<until) {
+    try { Thread.sleep(300) } catch(_: InterruptedException) { break }
+    onScreen { if(signingIn)null else status.text.toString() }?.let { return PhoneSignInPolicy.result(it,root) }
+   }
+   return PhoneSignInPolicy.result("Still working. Look at the TV in a moment.",root)
+  }
+  if(form==null) return PhoneAccess.page(this,root,"",onScreen { status.text.toString() }.orEmpty())
+  return onScreen {
+   val saved=PhoneAccess.save(this,form)
+   build()
+   if(saved.reload) reload()
+   PhoneAccess.page(this,root,saved.note,status.text.toString())
+  } ?: PhoneSignInPolicy.result("The TV did not answer. Check that Couch Photos is open.",root)
  }
 
  private fun showSection(content: LinearLayout) {
@@ -153,23 +207,37 @@ class SettingsActivity : Activity() {
   }
  }
 
- private fun signInSection(content: LinearLayout, intro: LinearLayout) {
+ private fun signInSection(content: LinearLayout) {
   heading("Synology sign-in",content)
   val saved=Vault(this).read()?.first
-  val base = field("NAS address, such as http://192.168.1.20:5000",content,saved ?: "",uri=true)
+  val base = field("NAS address, such as http://192.168.1.20:5000 or http://synology:5000",content,saved ?: "",uri=true)
   val localConsent = choice(CheckBox(this),"Allow a local http:// address (not encrypted)",content,saved?.startsWith("http:")==true) {}
   val user = field("Username",content)
   val password = field("Password",content,secret=true)
   val otp = field("Verification code, only if you use one",content)
   val remember = choice(CheckBox(this),"Stay signed in on this TV",content,true) {}
   note("Keeps your username and password on this TV, encrypted, so photos keep changing after the NAS restarts.",content)
+  // The same words as under the app's name, but beside the button that was just pressed.
+  val reply=label("",content,17f,CouchTheme.COUCH,CouchTheme.sans(this,600)).apply { visibility=View.GONE }
+  status.addTextChangedListener(object:android.text.TextWatcher {
+   override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
+   override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
+   override fun afterTextChanged(s:android.text.Editable?) {
+    if(reply.visibility!=View.VISIBLE)return
+    reply.text=s?.toString().orEmpty()
+    // A longer message pushes the button down; keep both in view.
+    if(signIn.isFocused)signIn.post { signIn.requestRectangleOnScreen(android.graphics.Rect(0,0,signIn.width,signIn.height)) }
+   }
+  })
   signIn = button("Sign in",content,true) {
-   val address = try { Synology.validateBase(base.text.toString()) } catch(_: Exception) { status.text="Enter your NAS address: https://…, or http:// with its local IP address."; return@button }
+   if(signingIn)return@button
+   reply.visibility=View.VISIBLE
+   val address = try { Synology.validateBase(base.text.toString()) } catch(_: Exception) { status.text="That NAS address will not work. Use one like http://192.168.1.20:5000, http://synology:5000 or https://…"; return@button }
    if(address.startsWith("http:") && !localConsent.isChecked) { status.text="Tick the box to allow a local http:// address, or use https://."; return@button }
    val username = user.text.toString(); val pass = password.text.toString(); val code = otp.text.toString()
    password.text.clear(); otp.text.clear()
    if(username.isBlank() || pass.isEmpty()) { status.text="Enter your username and password."; return@button }
-   signIn.isEnabled=false; status.text="Signing in…"
+   signingIn=true; status.text="Signing in…"
    val keep=remember.isChecked
    worker.execute {
     try {
@@ -178,7 +246,7 @@ class SettingsActivity : Activity() {
      AppPreferences.setDemo(applicationContext,false)
      Vault(this).save(address,signed.sid)
      if(keep)SavedSignIn.save(applicationContext,address,username,pass,signed.device)
-     runOnUiThread { signIn.isEnabled=true; if(!isDestroyed) { status.text="Signed in. Loading random photos…"; loadPeople() }
+     runOnUiThread { signingIn=false; if(!isDestroyed) { status.text="Signed in. Loading random photos…"; loadPeople() }
       Photos.refresh(applicationContext,true,{ say(it) }) { say(it) } }
     } catch(e: ApiFailure) { runOnUiThread {
      status.text=when(e.code) { 403 -> "A verification code is needed. Enter the password and current code."
@@ -187,41 +255,22 @@ class SettingsActivity : Activity() {
       402 -> "This account is not allowed to use Synology Photos."
       406 -> "This account must finish setting up sign-in verification on the NAS first."
       407 -> "The NAS has blocked this TV's address after failed sign-ins. Unblock it in DSM."
-      else -> "Sign-in was refused (code ${e.code})." }; signIn.isEnabled=true
-    } } catch(_: IllegalArgumentException) { runOnUiThread { status.text="Photos are still loading. Try again in a moment."; signIn.isEnabled=true }
-    } catch(_: Exception) { runOnUiThread { status.text="Could not connect. Check the NAS address and, for https://, its certificate."; signIn.isEnabled=true } }
+      else -> "Sign-in was refused (code ${e.code})." }; signingIn=false
+    } } catch(_: IllegalArgumentException) { runOnUiThread { status.text="Photos are still loading. Try again in a moment."; signingIn=false }
+    } catch(_: Exception) { runOnUiThread { status.text="Could not connect. Check the NAS address and, for https://, its certificate."; signingIn=false } }
    }
   }
-  // Typing with a remote is slow: a phone on the same network can send the sign-in instead.
-  val server=PhoneSignInServer{u,p,o->
-   val started=java.util.concurrent.FutureTask<Boolean>{if(signIn.isEnabled){user.setText(u);password.setText(p);otp.setText(o);signIn.performClick();true}else false}
-   runOnUiThread(started)
-   if(try{started.get(5,java.util.concurrent.TimeUnit.SECONDS)}catch(_:Exception){false}!=true)"The TV is busy with an earlier sign-in. Try again in a moment."
-   else {
-    var answer:String?=null;val until=System.currentTimeMillis()+60000
-    while(answer==null && System.currentTimeMillis()<until){
-     try{Thread.sleep(300)}catch(_:InterruptedException){break}
-     val look=java.util.concurrent.FutureTask<String?>{if(signIn.isEnabled)status.text.toString() else null}
-     runOnUiThread(look);answer=try{look.get(5,java.util.concurrent.TimeUnit.SECONDS)}catch(_:Exception){null}
-    }
-    answer ?: "Still working. Look at the TV in a moment."
-   }
+  // A phone on the same network can send the sign-in instead: typing with a remote is slow.
+  phoneSignIn={a,http,u,p,o->
+   if(signingIn)false else {base.setText(a);localConsent.isChecked=http;user.setText(u);password.setText(p);otp.setText(o);signIn.performClick();true}
   }
-  // Offered only while a sign-in is needed: at first, or when the NAS has ended the last one.
-  val needed=saved==null || AppPreferences.demo(this) || Photos.status(this) in listOf(PhotoSignInPolicy.EXPIRED,PhotoSignInPolicy.INCOMPLETE)
-  (if(needed)server.start() else null)?.let { address ->
-   phone=server
-   label("Easier: sign in from your phone",intro,18f,face=CouchTheme.brand(this,700))
-   note("Enter the NAS address on this screen first. Then, on the same Wi-Fi, open this in your phone's browser:",intro)
-   label(address,intro,18f,CouchTheme.COUCH,CouchTheme.sans(this,600))
-   note("It goes straight to this TV over your home network, not encrypted, and only while this screen is open.",intro)
-  }
+  nasAddress={base.text.toString() to localConsent.isChecked}
   button("Sign out and erase stored photos",content) {
    val session=Vault(this).read()
    try { Photos.clear(this) } catch(_: IllegalArgumentException) { status.text="Photos are still loading. Try again in a moment."; return@button }
    SavedSignIn.clear(this); AppPreferences.savePeople(this,emptyList()); AppPreferences.saveKnownPeople(this,emptyList()); AppPreferences.setShowAll(this,true); AppPreferences.setDemo(this,true)
    if(session!=null) worker.execute { try { Synology(session.first,session.second).call("SYNO.API.Auth","logout",mapOf("session" to "SynologyPhotos"),6) } catch(_: Exception) {} }
-   recreate()
+   build()
   }
  }
 
@@ -231,7 +280,7 @@ class SettingsActivity : Activity() {
    val opened=listOf(android.provider.Settings.ACTION_DREAM_SETTINGS,android.provider.Settings.ACTION_DISPLAY_SETTINGS,android.provider.Settings.ACTION_SETTINGS).any { try { startActivity(android.content.Intent(it)); true } catch(_: Exception) { false } }
    if(!opened) status.text="Open the TV's Settings and look for Screen saver."
   }
-  button("Photo layout",content) { startActivity(android.content.Intent(this,DreamSettingsActivity::class.java)) }
+  button("Number of photos and timing",content) { startActivity(android.content.Intent(this,DreamSettingsActivity::class.java)) }
   choice(CheckBox(this),"Dim in the evening (9 PM to 7 AM)",content,AppPreferences.dimEvening(this)) { AppPreferences.setDimEvening(this,it) }
   val earliest=field("Only photos taken on or after (YYYY-MM-DD). Leave blank for every year",content,AppPreferences.earliestPhotoDay(this))
   button("Save date",content) {
@@ -253,5 +302,12 @@ class SettingsActivity : Activity() {
   heading("About",content)
   button("Licenses",content) { startActivity(android.content.Intent(this,LicensesActivity::class.java)) }
  }
+ override fun onStart() {
+  super.onStart()
+  // The phone's page works only while this screen is open; its address normally stays the same when it returns.
+  val address=phone?.start()
+  if(address!=phoneAddress) { phoneAddress=address; build() }
+ }
+ override fun onStop() { phone?.stop(); super.onStop() }
  override fun onDestroy() { phone?.stop(); phone=null; worker.shutdown(); super.onDestroy() }
 }

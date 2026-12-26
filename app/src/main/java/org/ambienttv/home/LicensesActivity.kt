@@ -13,7 +13,7 @@ class LicensesActivity:Activity() {
  private val entries=listOf(
   Entry("Credits and changes","licenses/NOTICE"),
   Entry("Couch Photos: GNU AGPL 3.0","licenses/LICENSE"),
-  Entry("Ambient TV, Projectivy plugin interface, Kotlin, AndroidX: Apache 2.0","licenses/LICENSE-APACHE"),
+  Entry("Ambient TV, Projectivy plugin interface, Kotlin, AndroidX, ZXing: Apache 2.0","licenses/LICENSE-APACHE"),
   Entry("Space Grotesk font: SIL Open Font License 1.1","fonts/OFL-SpaceGrotesk.txt"),
   Entry("IBM Plex Sans font: SIL Open Font License 1.1","fonts/OFL-IBMPlexSans.txt"))
  private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()

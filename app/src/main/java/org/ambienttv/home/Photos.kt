@@ -53,7 +53,7 @@ object Photos {
   }
   val state = c.getSharedPreferences("state",0)
   val now = System.currentTimeMillis()
-  if(!force && !RefreshPolicy.shouldFetch(now,maxOf(lastAttempt,state.getLong("attemptAt",0)),state.getLong("success",0),hasCompleteCache(c),state.getBoolean("poolShown",false))){done?.invoke(status(c));return}
+  if(!force && !RefreshPolicy.shouldFetch(now,maxOf(lastAttempt,state.getLong("attemptAt",0)),if(state.getInt("storedAs",1)<STORED_AS)0 else state.getLong("success",0),hasCompleteCache(c),state.getBoolean("poolShown",false))){done?.invoke(status(c));return}
   running = true; lastAttempt = now
   state.edit().putLong("attemptAt",now).apply()
   worker.execute {
@@ -106,7 +106,7 @@ object Photos {
     if(created.isEmpty())throw SafeFailure(if(earliest!=null)"No photos on or after the earliest date." else "No photos could be loaded for this choice.")
     // Publish a complete generation before pruning any previous files.
     val total=sources.sumOf{it.count.toLong()}
-    require(state.edit().remove("diagnostic").putBoolean("poolShown",false).putLong("success",now).putString("generation", "$now-").putInt("generationCount",created.size).putString("generationOrder",org.json.JSONArray(created.map {it.name}).toString()).putString("photoTimes",times.toString()).putLong("libraryCount",total).commit())
+    require(state.edit().remove("diagnostic").putBoolean("poolShown",false).putInt("storedAs",STORED_AS).putLong("success",now).putString("generation", "$now-").putInt("generationCount",created.size).putString("generationOrder",org.json.JSONArray(created.map {it.name}).toString()).putString("photoTimes",times.toString()).putLong("libraryCount",total).commit())
     committed = true
     // Old launcher URI reads can safely alias into the committed set after pruning.
     val old = files(c).filter { it !in created }
@@ -145,12 +145,11 @@ object Photos {
   if(restart){val next=restartDone;val report=restartProgress;restart=false;restartDone=null;restartProgress=null;refresh(c,true,report,next)}
   else done?.invoke(message)
  }
+ /** Raised when photos are stored better than before, so a set kept by an older version is replaced early. */
+ private const val STORED_AS=2
  /** Decodes a downloaded picture at screen size and stores it as a JPEG, whole or not at all. */
  private fun store(c:Context,name:String,bytes:ByteArray):File {
-  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-  BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-  val sample=BitmapPolicy.sampleSize(bounds.outWidth,bounds.outHeight)
-  val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply { inSampleSize = sample }) ?: error("Invalid image")
+  val bitmap=PhotoDecoding.fit(BitmapPolicy.MAX_WIDTH,BitmapPolicy.MAX_HEIGHT){BitmapFactory.decodeByteArray(bytes,0,bytes.size,it)} ?: error("Invalid image")
   val file=File(dir(c),name);val temporary=File(dir(c),"$name.tmp")
   try {
    temporary.outputStream().use { require(bitmap.compress(Bitmap.CompressFormat.JPEG,88,it)) }

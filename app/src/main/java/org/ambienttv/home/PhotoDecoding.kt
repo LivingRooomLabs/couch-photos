@@ -1,12 +1,20 @@
+// Modified from Ambient TV (Apache-2.0, see LICENSE-APACHE and NOTICE) by LivingRooomLabs in 2026.
+// Changes Copyright 2026 LivingRooomLabs.
+// SPDX-License-Identifier: AGPL-3.0-only AND Apache-2.0
 package org.ambienttv.home
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
 object PhotoDecoding {
+ /** Decodes to the largest size that fits. Halving alone would leave a slightly too large photo at half its detail. */
+ fun fit(maxWidth:Int,maxHeight:Int,decode:(BitmapFactory.Options)->Bitmap?):Bitmap? {
+  val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};decode(bounds)
+  val size=BitmapPolicy.fitted(bounds.outWidth,bounds.outHeight,maxWidth,maxHeight)
+  val decoded=decode(BitmapFactory.Options().apply{inSampleSize=BitmapPolicy.coarseSample(bounds.outWidth,bounds.outHeight,size)}) ?: return null
+  return Bitmap.createScaledBitmap(decoded,size.first,size.second,true).also{if(it!==decoded)decoded.recycle()}
+ }
  fun load(file:File,maxWidth:Int=1920,maxHeight:Int=1080):Bitmap? {
-  val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true};BitmapFactory.decodeFile(file.path,bounds)
-  val sample=BitmapPolicy.sampleSize(bounds.outWidth,bounds.outHeight,maxWidth,maxHeight)
-  val decoded=BitmapFactory.decodeFile(file.path,BitmapFactory.Options().apply {inSampleSize=sample}) ?: return null
+  val decoded=fit(maxWidth,maxHeight){BitmapFactory.decodeFile(file.path,it)} ?: return null
   val orientation=try{android.media.ExifInterface(file.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,1)}catch(_:Exception){1}
   val matrix=android.graphics.Matrix()
   when(orientation){2->matrix.setScale(-1f,1f);3->matrix.setRotate(180f);4->matrix.setScale(1f,-1f)

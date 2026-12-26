@@ -5,7 +5,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "org.ambienttv.home"
  compileSdk = 35
- defaultConfig { applicationId = "com.couchqueue.photos"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "1.0.1" }
+ defaultConfig { applicationId = "com.couchqueue.photos"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "1.0.2" }
  val releaseStore = providers.environmentVariable("AMBIENT_KEYSTORE").orNull
  signingConfigs {
   if (releaseStore != null) create("distribution") {
@@ -19,7 +19,7 @@ android {
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
-dependencies { implementation(project(":api")); testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }
+dependencies { implementation(project(":api")); implementation("com.google.zxing:core:3.5.3"); testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }
 
 // The app carries the same licence files as the repository, shown on its Licenses screen.
 abstract class CopyLicenses : DefaultTask() {

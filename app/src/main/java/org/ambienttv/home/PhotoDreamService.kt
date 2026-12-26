@@ -51,7 +51,7 @@ class PhotoDreamService:DreamService() {
    val now=SystemClock.elapsedRealtime()
    if(now>=nextFrame && !rendering) { 
     val collage=picture as? CollageView
-    if(collage!=null){nextFrame=now+CollagePolicy.interval(collage.cells.size);renderTile(collage)} else {nextFrame=now+DreamPolicy.INTERVAL;render()}
+    if(collage!=null){nextFrame=now+CollagePolicy.interval(collage.cells.size,stay);renderTile(collage)} else {nextFrame=now+stay;render()}
    }
    picture.updateHeader()
    handler.postDelayed(this,1000L.coerceAtLeast(minOf(5000L,60000-System.currentTimeMillis()%60000,if(nextFrame>now)nextFrame-now else 5000L)))
@@ -76,10 +76,12 @@ class PhotoDreamService:DreamService() {
   heroStyle=picture is HeroDreamView
   setContentView(picture as View)
  }
+ private var stay=DreamPolicy.INTERVAL
  private val sequence=SlideSequence()
  override fun onDreamingStarted() {
   super.onDreamingStarted()
   backDismissed=false
+  stay=AppPreferences.photoSeconds(this)*1000L
   val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
   if(audio.isMusicActive) { finish();return }
   active=true;generation++;nextFrame=0;onTiles=arrayOfNulls(0);turns.clear()

@@ -42,8 +42,8 @@ internal object CollagePolicy {
   val best=arrangements(count).minByOrNull{cells->kotlin.math.abs(cells.count{it.upright}/cells.size.toFloat()-uprightShare)}!!
   return best.map{CollageCell(if(mirrorX)1920-it.left-it.width else it.left,if(mirrorY)1080-it.top-it.height else it.top,it.width,it.height)}
  }
- /** Time between changes: one place changes each time, so every photo stays for about the usual minute. */
- fun interval(count:Int)=DreamPolicy.INTERVAL/count
+ /** Time between changes: one place changes each time, so every photo stays for about the chosen time. */
+ fun interval(count:Int,stay:Long=DreamPolicy.INTERVAL)=(stay/count).coerceAtLeast(3000L)
  /** The order in which places change: each once per round, never the same place twice running. */
  fun round(count:Int,last:Int,random:Random):List<Int> {
   val order=(0 until count).shuffled(random).toMutableList()

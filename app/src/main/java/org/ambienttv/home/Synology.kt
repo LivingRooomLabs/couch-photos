@@ -18,15 +18,16 @@ class Synology(val base: String, private val sid: String = "") {
   fun validateBase(raw: String): String {
    val uri = URI(raw.trim().trimEnd('/'))
    require(uri.scheme in listOf("https", "http") && !uri.host.isNullOrEmpty() && uri.userInfo == null && uri.query == null && uri.fragment == null && uri.path.orEmpty().isEmpty())
-   // HTTP is limited to private IPv4 literals; the UI also requires explicit consent.
-   require(uri.scheme == "https" || ConnectionPolicy.isPrivateIpv4(uri.host))
+   // HTTP is limited to private IPv4 addresses and home network names; the UI also requires explicit consent.
+   require(uri.scheme == "https" || ConnectionPolicy.isPrivateIpv4(uri.host) || ConnectionPolicy.isLocalName(uri.host))
    return uri.toString()
   }
  }
+ private val reached by lazy { ConnectionPolicy.direct(base) { name -> java.net.InetAddress.getAllByName(name).mapNotNull { it.hostAddress } } }
  private fun connection(params: Map<String, String>, get: Boolean=false,path:String="entry.cgi"): HttpURLConnection {
   val all = if(sid.isEmpty() || get) params else params + ("_sid" to sid)
   val body = all.entries.joinToString("&") { URLEncoder.encode(it.key,"UTF-8") + "=" + URLEncoder.encode(it.value,"UTF-8") }
-  val conn = URL("$base/webapi/${SynologyApiPolicy.path(path)}" + if(get) "?$body" else "").openConnection() as HttpURLConnection
+  val conn = URL("$reached/webapi/${SynologyApiPolicy.path(path)}" + if(get) "?$body" else "").openConnection() as HttpURLConnection
   conn.requestMethod = if(get) "GET" else "POST"; conn.doOutput = !get; conn.instanceFollowRedirects = false
   conn.connectTimeout = 5000; conn.readTimeout = 8000
   if(sid.isNotEmpty()) conn.setRequestProperty("Cookie", "id=$sid")

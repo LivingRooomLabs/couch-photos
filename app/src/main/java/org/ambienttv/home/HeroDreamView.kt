@@ -60,6 +60,7 @@ internal class HeroDreamView(c:Context,private val previewPanel:WeatherPanel?=nu
  private var dateText=dateFormat.format(Date())
  override var motionEnabled=false;private set
  override var backgroundDraws=0;private set
+ private val stay=AppPreferences.photoSeconds(context)*1000L
  private val tick=object:Runnable {override fun run(){if(motionEnabled){invalidate();postDelayed(this,200)}}}
  override fun startBackground(){
   motionEnabled=try {MutedPalette.motionAllowed(android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f),(context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode)}catch(_:Exception){false}
@@ -170,7 +171,7 @@ internal class HeroDreamView(c:Context,private val previewPanel:WeatherPanel?=nu
   // A slim bar fills as the slide runs, so it is clear how long until the next photos arrive.
   if(selected<0 && current!=null){
    val barLeft=if(thumbs.isNotEmpty())thumbRects[0].left else 1620f
-   val done=HeroLayoutPolicy.progress(SystemClock.elapsedRealtime()-changedAt,DreamPolicy.INTERVAL)
+   val done=HeroLayoutPolicy.progress(SystemClock.elapsedRealtime()-changedAt,stay)
    paint.style=Paint.Style.FILL;paint.color=Color.argb(90,255,255,255);canvas.drawRoundRect(barLeft,1000f,1860f,1005f,2.5f,2.5f,paint)
    paint.color=CouchTheme.COUCH;canvas.drawRoundRect(barLeft,1000f,barLeft+(1860f-barLeft)*done,1005f,2.5f,2.5f,paint)
   }

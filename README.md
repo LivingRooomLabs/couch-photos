@@ -10,16 +10,21 @@ Couch Queue's look. It works alongside Projectivy Launcher, which stays the home
   chosen people counts once.
 - **Personal Space, Shared Space or both.**
 - **150 photos at a time** are kept on the TV, so it also works while the NAS is off. A new random set is drawn when
-  they have all been shown, or after 6 hours. Each photo stays for about a minute.
+  they have all been shown, or after 6 hours.
 - **Full screen, collage or framed.** A collage shows 4 or 6 whole, uncropped photos and
-  changes one at a time. Choose under Photo layout.
+  changes one at a time.
+- **You set the pace.** Each photo stays from 10 seconds to 10 minutes. Set this and the layout under **Number of
+  photos and timing**.
+- **Use your phone.** Scan the QR code on the settings screen to sign in, or to choose people, layout and timing.
+  The phone page works on the same network, and only while that screen is open.
 - Videos and PNG files (usually screenshots) are left out.
 - Optional: evening dimming, an earliest date, weather, and use as Projectivy's wallpaper.
 
 ## Set up
 
 1. Install the APK from [Releases](https://github.com/LivingRooomLabs/couch-photos/releases) on the TV and open **Couch Photos**.
-2. Enter the NAS address, then sign in on the TV or from a phone with the address shown.
+2. Scan the QR code with a phone on the same Wi-Fi, or use the remote. Enter the NAS address, such as
+   `http://192.168.1.20:5000` or `http://synology:5000`, and sign in.
 3. Choose **All photos** or **Only people I choose**.
 4. Choose Couch Photos under the TV's Screen saver settings. Some Google TV devices list only their own; then, from a
    computer connected with adb:

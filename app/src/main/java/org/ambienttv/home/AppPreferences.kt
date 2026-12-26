@@ -21,6 +21,10 @@ internal object AppPreferences {
  fun useSpace(c:Context,space:PhotoSpace)=prefs(c).getBoolean("space-${space.name}",true)
  fun setUseSpace(c:Context,space:PhotoSpace,use:Boolean){prefs(c).edit().putBoolean("space-${space.name}",use).commit()}
  fun spaces(c:Context)=PhotoSpace.values().filter{useSpace(c,it)}
+ /** Seconds a photo stays on screen. */
+ val PHOTO_SECONDS=listOf(10,30,60,120,300,600)
+ fun photoSeconds(c:Context)=prefs(c).getInt("photoSeconds",60).takeIf{it in PHOTO_SECONDS} ?: 60
+ fun setPhotoSeconds(c:Context,seconds:Int){prefs(c).edit().putInt("photoSeconds",seconds).commit()}
  fun dimEvening(c:Context)=prefs(c).getBoolean("dimEvening",false)
  fun setDimEvening(c:Context,enabled:Boolean){prefs(c).edit().putBoolean("dimEvening",enabled).commit()}
  /** Blank, or the YYYY-MM-DD day before which this person's photos are ignored. */
@@ -46,8 +50,18 @@ internal object WeatherLocation {
  }
 }
 
-/** Literal private addresses only: no DNS lookup or TLS validation bypass. */
+/** Unencrypted connections stay on the home network. TLS validation is never bypassed. */
 internal object ConnectionPolicy {
+ private val LOCAL_NAME=Regex("(?=.*[a-z])[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.(local|lan|home|internal|localdomain|home\\.arpa))?",RegexOption.IGNORE_CASE)
+ /** A name as used at home, such as synology or synology.local. */
+ fun isLocalName(host:String)=LOCAL_NAME.matches(host)
+ /** For http:// and a name, the same address with the name replaced by the private address it leads to, or a failure if it leads elsewhere. */
+ fun direct(base:String,lookUp:(String)->List<String>):String {
+  val uri=java.net.URI(base)
+  if(uri.scheme!="http" || uri.host==null || !isLocalName(uri.host))return base
+  val address=lookUp(uri.host).firstOrNull{isPrivateIpv4(it)} ?: throw java.net.UnknownHostException("No device with this name on the home network")
+  return "http://$address"+(if(uri.port>=0)":${uri.port}" else "")
+ }
  fun isPrivateIpv4(host:String):Boolean {
   val parts=host.split('.')
   if(parts.size!=4 || parts.any{it.isEmpty() || it.any{c->c !in '0'..'9'} || (it.length>1 && it.startsWith('0'))})return false

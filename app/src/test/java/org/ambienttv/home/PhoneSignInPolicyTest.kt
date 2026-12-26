@@ -1,3 +1,6 @@
+// Modified from Ambient TV (Apache-2.0, see LICENSE-APACHE and NOTICE) by LivingRooomLabs in 2026.
+// Changes Copyright 2026 LivingRooomLabs.
+// SPDX-License-Identifier: AGPL-3.0-only AND Apache-2.0
 package org.ambienttv.home
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,6 +23,18 @@ class PhoneSignInPolicyTest {
  }
  @Test fun contentLengthIsReadWhateverItsCase(){
   assertEquals(42,PhoneSignInPolicy.contentLength(listOf("Host: tv","content-LENGTH: 42")));assertEquals(0,PhoneSignInPolicy.contentLength(listOf("Host: tv")))
+ }
+ @Test fun onlyTheCodeAndItsSignInPageAnswer(){
+  assertEquals("",PhoneSignInPolicy.place("/abc234","/abc234"));assertEquals("signin",PhoneSignInPolicy.place("/abc234","/abc234/signin"))
+  for(bad in listOf("/","/abc23","/abc2345","/abc234/","/abc234/x","/abc234/../abc234"))assertNull(bad,PhoneSignInPolicy.place("/abc234",bad))
+  assertTrue(PhoneSignInPolicy.iconRequest("/favicon.ico"));assertFalse(PhoneSignInPolicy.iconRequest("/abc234"))
+ }
+ @Test fun settingsPageOffersEveryChoiceAndEscapesNames(){
+  fun o(v:String,t:String,on:Boolean)=PhoneSignInPolicy.Option(v,t,on)
+  val page=PhoneSignInPolicy.settings("/abc234","Saved","Ready",false,listOf(o("P:4","A\"<b>",true),o("P:5","Bo",false)),listOf(o("PERSONAL","Personal",true)),listOf(o("30","30 sec",true)),listOf(o("collage-4","4 photos",true)))
+  assertTrue(page.contains("value=\"P:4\" checked>A&quot;&lt;b&gt;"));assertTrue(page.contains("value=\"P:5\">Bo"));assertTrue(page.contains("value=\"people\" checked"));assertTrue(page.contains("value=\"collage-4\" checked"))
+  assertEquals(listOf("person" to "P:4","person" to "P:5"),PhoneSignInPolicy.fields("person=P%3A4&person=P%3A5"))
+  assertTrue(PhoneSignInPolicy.page("","http://x\"y",true).contains("value=\"http://x&quot;y\""))
  }
  @Test fun pagesAreCompleteAndNeverCached(){
   assertTrue(PhoneSignInPolicy.page().contains("type=\"password\""));assertTrue(PhoneSignInPolicy.page("Try again").contains("Try again"))
