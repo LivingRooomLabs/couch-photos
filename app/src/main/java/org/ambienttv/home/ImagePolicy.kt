@@ -16,8 +16,8 @@ object ImagePolicy {
 }
 
 object RefreshPolicy {
- fun shouldFetch(now: Long, lastAttempt: Long, lastSuccess: Long, hasPhotos: Boolean): Boolean {
+ fun shouldFetch(now: Long, lastAttempt: Long, lastSuccess: Long, hasPhotos: Boolean, allShown: Boolean = false): Boolean {
   if(lastAttempt>0 && now-lastAttempt in 0 until 900000L) return false
-  return !hasPhotos || lastSuccess<=0 || now-lastSuccess !in 0 until 21600000L
+  return !hasPhotos || allShown || lastSuccess<=0 || now-lastSuccess !in 0 until 21600000L
  }
 }

@@ -7,12 +7,6 @@ import org.junit.Test
 import java.net.URLDecoder
 
 class SynologyTest {
- @Test fun catalogSortsDatesAndRejectsOtherPersonsWhenNasIgnoresFilter() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"photo","time":100,"additional":{"person":[{"id":7}]}},{"id":2,"type":"live","time":300,"additional":{"person":[{"id":8}]}},{"id":3,"type":"photo","time":200,"additional":{"person":[{"id":7}]}}]}}""") { api,request ->
-  assertEquals(listOf(3,1),api.photoCatalog(7).map{it.getInt("id")})
-  assertEquals("7",request()["person_id"]);assertEquals("500",request()["limit"])
-  assertEquals("7",request()["version"])
- }
- @Test fun missingPersonMembershipFailsClosed() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"photo","time":100}]}}""") {api,_->assertThrows(SafeFailure::class.java){api.photoCatalog(7)}}
  private fun withServer(response: String, test: (Synology, ()->Map<String,String>)->Unit) {
   var request = emptyMap<String,String>()
   val server=ServerSocket(0)
@@ -43,34 +37,44 @@ class SynologyTest {
   }
   try { test(Synology("http://127.0.0.1:${server.localPort}","test-session")) { request } } finally { server.close(); serving.join(1000) }
  }
- @Test fun personalPersonIsMatchedExactly() = withServer("""{"success":true,"data":{"list":[{"id":7,"name":"Demo Person"},{"id":8,"name":"Someone else"}]}}""") { api, request ->
-  assertEquals(7,api.personId("Demo Person")); assertEquals("SYNO.Foto.Browse.Person",request()["api"])
+ /** A small stand-in NAS that answers every request through [answer], with the fields it was sent. */
+ private fun withNas(answer:(Map<String,String>)->String,test:(Synology,List<Map<String,String>>)->Unit) {
+  val seen=java.util.Collections.synchronizedList(mutableListOf<Map<String,String>>());val server=ServerSocket(0)
+  thread(isDaemon=true){while(true){val socket=try{server.accept()}catch(_:Exception){break};socket.use{
+   val reader=it.getInputStream().bufferedReader();reader.readLine();var length=0
+   while(true){val line=reader.readLine() ?: break;if(line.isEmpty())break;if(line.startsWith("Content-Length:",true))length=line.substringAfter(':').trim().toInt()}
+   val body=CharArray(length);var n=0;while(n<length){val c=reader.read(body,n,length-n);if(c<0)break;n+=c}
+   val fields=String(body).split('&').associate{p->URLDecoder.decode(p.substringBefore('='),"UTF-8") to URLDecoder.decode(p.substringAfter('='),"UTF-8")}
+   seen.add(fields);val bytes=answer(fields).toByteArray()
+   it.getOutputStream().apply{write("HTTP/1.1 200 OK\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray());write(bytes);flush()}
+  }}}
+  try{test(Synology("http://127.0.0.1:${server.localPort}","s"),seen)}finally{server.close()}
  }
- @Test fun ambiguousPersonFailsClosed() = withServer("""{"success":true,"data":{"list":[{"id":7,"name":"Demo Person"},{"id":8,"name":"Demo Person"}]}}""") { api,_ ->
-  assertThrows(IllegalArgumentException::class.java) { api.personId("Demo Person") }
+ @Test fun namedPeopleAreReadPageByPageInEitherSpace() = withNas({f->
+  val from=f.getValue("offset").toInt();val rows=(from until minOf(from+100,130)).joinToString(","){"""{"id":$it,"name":"${if(it%2==0)"P$it" else ""}","item_count":$it}"""}
+  """{"success":true,"data":{"list":[$rows]}}"""}) {api,seen->
+  val people=api.people(PhotoSpace.SHARED)
+  assertEquals(65,people.size);assertEquals(PersonRef(PhotoSpace.SHARED,128,"P128",128),people.last())
+  assertTrue(seen.all{it["api"]=="SYNO.FotoTeam.Browse.Person"})
  }
- @Test fun newestRequestIsBoundedAndPersonScoped() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"photo","time":200},{"id":2,"type":"photo","time":100}]}}""") { api,request ->
-  assertEquals(2,api.newest(7).size)
-  assertEquals("7",request()["person_id"]); assertEquals("\"desc\"",request()["sort_direction"])
-  assertEquals("\"takentime\"",request()["sort_by"]); assertEquals("48",request()["limit"])
-  assertEquals("SYNO.Foto.Browse.Item",request()["api"])
+ @Test fun oneItemIsAskedForByPositionAndPerson() = withNas({"""{"success":true,"data":{"list":[{"id":5}]}}"""}) {api,seen->
+  assertEquals(5,api.itemAt(PhotoSpace.PERSONAL,7,1234)!!.getInt("id"))
+  assertEquals(listOf("SYNO.Foto.Browse.Item","7","1234","1"),listOf("api","person_id","offset","limit").map{seen.single()[it]})
+  api.itemAt(PhotoSpace.PERSONAL,null,3);assertFalse(seen.last().containsKey("person_id"))
  }
- @Test fun livePhotosAreStillPhotos() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"live","time":200},{"id":2,"type":"photo","time":100}]}}""") { api,_ ->
-  assertEquals(2,api.newest(7).size)
+ @Test fun sizeIsFoundEvenIfTheNasWillNotCount() {
+  for(size in listOf(0,1,2,3,777,4096))withNas({f->if(f["method"]=="count")"""{"success":false,"error":{"code":103}}""" else """{"success":true,"data":{"list":[${if(f.getValue("offset").toInt()<size)"{\"id\":1}" else ""}]}}"""}) {api,_->
+   assertEquals(size,api.count(PhotoSpace.PERSONAL,null))}
+  withNas({"""{"success":true,"data":{"count":42}}"""}) {api,seen->assertEquals(42,api.count(PhotoSpace.SHARED,null));assertEquals(1,seen.size)}
  }
- @Test fun archiveRequestIsPersonScopedAndOldestFirst() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"photo","time":100},{"id":2,"type":"live","time":200}]}}""") { api,request ->
-  assertEquals(2,api.photoPage(7,32,48,true).size)
-  assertEquals("7",request()["person_id"]);assertEquals("32",request()["offset"])
-  assertEquals("\"asc\"",request()["sort_direction"]);assertEquals("48",request()["limit"])
+ @Test fun olderNasVersionIsNegotiatedOnlyOnce() = withNas({f->when{
+   f["api"]=="SYNO.API.Info"->"""{"success":true,"data":{"SYNO.Foto.Browse.Item":{"path":"entry.cgi","minVersion":1,"maxVersion":1}}}"""
+   f["version"]=="7"->"""{"success":false,"error":{"code":104}}"""
+   else->"""{"success":true,"data":{"list":[{"id":5}]}}"""}}) {api,seen->
+  repeat(5){assertNotNull(api.itemAt(PhotoSpace.PERSONAL,null,it))};assertEquals(7,seen.size)
  }
- @Test fun videosCannotBecomeWallpapers() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"video","time":200}]}}""") { api,_ ->
-  assertThrows(SafeFailure::class.java) { api.newest(7) }
- }
- @Test fun incorrectOrderingFailsClosed() = withServer("""{"success":true,"data":{"list":[{"id":1,"type":"photo","time":100},{"id":2,"type":"photo","time":200}]}}""") { api,_ ->
-  assertThrows(IllegalArgumentException::class.java) { api.newest(7) }
- }
- @Test fun expiredSessionIsDistinct() = withServer("""{"success":false,"error":{"code":119}}""") { api,_ ->
-  assertEquals(119,assertThrows(ApiFailure::class.java) { api.personId("Demo Person") }.code)
+ @Test fun endedSessionIsReported() = withNas({"""{"success":false,"error":{"code":119}}"""}) {api,_->
+  assertEquals(119,assertThrows(ApiFailure::class.java){api.people(PhotoSpace.PERSONAL)}.code);assertEquals(119,assertThrows(ApiFailure::class.java){api.count(PhotoSpace.PERSONAL,null)}.code)
  }
  @Test fun thumbnailUsesGetCookieAndUnitId() = withServer("JPEGTEST") { api,request ->
   val item=org.json.JSONObject("""{"id":1,"additional":{"thumbnail":{"unit_id":2,"cache_key":"test-cache","xl":"ready"}}}""")

@@ -7,23 +7,19 @@ import java.util.Locale
 internal object AppPreferences {
  private fun prefs(c:Context)=c.getSharedPreferences("setup",Context.MODE_PRIVATE)
  fun saved(c:Context,key:String)=prefs(c).getString(key,"").orEmpty()
- fun person(c:Context)=saved(c,"person")
- fun savePerson(c:Context,name:String){require(name.isNotBlank());prefs(c).edit().putString("person",name.trim()).commit()}
- /** Blank, or the chosen person's birthday as YYYY-MM-DD; only used to caption photos with an age. */
- fun birthday(c:Context)=saved(c,"birthday")
- fun birthdaySeconds(c:Context)=try{PhotoDatePolicy.parse(birthday(c))}catch(_:IllegalArgumentException){null}
- fun saveBirthday(c:Context,text:String){PhotoDatePolicy.parse(text);prefs(c).edit().putString("birthday",text.trim()).commit()}
- /** Home background: "living" (weather and time of day, moving), "still", or "photo" for the original picture. */
- fun homeSky(c:Context)=prefs(c).getString("homeSky","living")
- fun setHomeSky(c:Context,mode:String){prefs(c).edit().putString("homeSky",mode).commit()}
- /** Opening an app from Home closes the different app opened before it, which frees the TV's video decoder. */
- fun closeLeftApp(c:Context)=prefs(c).getBoolean("closeLeftApp",true)
- fun setCloseLeftApp(c:Context,enabled:Boolean){prefs(c).edit().putBoolean("closeLeftApp",enabled).commit()}
+ /** True for random photos from everything; false for the chosen people only. */
+ fun showAll(c:Context)=prefs(c).getBoolean("showAll",true)
+ fun setShowAll(c:Context,all:Boolean){prefs(c).edit().putBoolean("showAll",all).commit()}
+ fun people(c:Context)=PersonRef.decode(saved(c,"people"))
+ fun savePeople(c:Context,people:List<PersonRef>){prefs(c).edit().putString("people",PersonRef.encode(people)).commit()}
+ /** The last list of named people read from the NAS, so the choices appear at once. */
+ fun knownPeople(c:Context)=PersonRef.decode(saved(c,"knownPeople"))
+ fun saveKnownPeople(c:Context,people:List<PersonRef>){prefs(c).edit().putString("knownPeople",PersonRef.encode(people)).commit()}
+ fun useSpace(c:Context,space:PhotoSpace)=prefs(c).getBoolean("space-${space.name}",true)
+ fun setUseSpace(c:Context,space:PhotoSpace,use:Boolean){prefs(c).edit().putBoolean("space-${space.name}",use).commit()}
+ fun spaces(c:Context)=PhotoSpace.values().filter{useSpace(c,it)}
  fun dimEvening(c:Context)=prefs(c).getBoolean("dimEvening",false)
  fun setDimEvening(c:Context,enabled:Boolean){prefs(c).edit().putBoolean("dimEvening",enabled).commit()}
- fun shortcutInput(c:Context,slot:Int)=saved(c,"shortcutInput$slot")
- fun shortcutName(c:Context,slot:Int)=HomeShortcuts.name(saved(c,"shortcutName$slot"))
- fun saveShortcut(c:Context,slot:Int,input:String,name:String){require(slot in 0 until HomeShortcuts.SLOTS && name in HomeShortcuts.NAMES);prefs(c).edit().putString("shortcutInput$slot",input).putString("shortcutName$slot",name).commit()}
  /** Blank, or the YYYY-MM-DD day before which this person's photos are ignored. */
  fun earliestPhotoDay(c:Context)=saved(c,"earliestPhotoDay")
  fun saveEarliestPhotoDay(c:Context,text:String){PhotoDatePolicy.parse(text);prefs(c).edit().putString("earliestPhotoDay",text.trim()).commit()}

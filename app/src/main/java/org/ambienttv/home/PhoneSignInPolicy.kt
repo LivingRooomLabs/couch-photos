@@ -27,15 +27,15 @@ object PhoneSignInPolicy {
   val user=form["u"].orEmpty().trim();val pass=form["p"].orEmpty()
   return if(user.isEmpty() || pass.isEmpty())null else Triple(user,pass,form["o"].orEmpty().trim())
  }
- private fun shell(body:String)="<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Ambient TV sign-in</title>"+
-  "<style>body{font:18px system-ui,sans-serif;background:#0c1620;color:#fff;margin:0;padding:24px;max-width:480px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 16px;border-radius:8px;border:1px solid #567}button{background:#8de4ca;color:#0c1620;border:0;font-weight:600}p{color:#cdd}</style></head><body>"+body+"</body></html>"
+ private fun shell(body:String)="<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Couch Photos sign-in</title>"+
+  "<style>body{font:18px system-ui,sans-serif;background:#0f2f4f;color:#e3eef8;margin:0;padding:24px;max-width:480px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 16px;border-radius:8px;border:1px solid #314e6a;background:#22405d;color:#e3eef8}button{background:#e3eef8;color:#0f2f4f;border:0;font-weight:600}p{color:#9fb1c2}</style></head><body>"+body+"</body></html>"
  fun page(note:String="")=shell("<h2>Sign in to your NAS</h2>"+(if(note.isEmpty())"" else "<p><b>"+note+"</b></p>")+
   "<p>This goes straight to your TV over your home network. It is not sent anywhere else.</p>"+
   "<form method=\"post\" autocomplete=\"off\"><label>Synology username<input name=\"u\" autocapitalize=\"none\" autocorrect=\"off\" required></label>"+
   "<label>Password<input name=\"p\" type=\"password\" required></label><label>Verification code, only if you use one<input name=\"o\" inputmode=\"numeric\"></label><button>Sign in on the TV</button></form>")
  private fun escape(text:String)=text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
  /** What the TV said about the sign-in, with a way back to the form. */
- fun result(answer:String)=shell("<h2>Your TV says</h2><p><b>"+escape(answer)+"</b></p><p>If your account uses a verification code, enter the current code together with the password.</p><p><a href=\"\" style=\"color:#8de4ca\">Back to the form</a></p>")
+ fun result(answer:String)=shell("<h2>Your TV says</h2><p><b>"+escape(answer)+"</b></p><p>If your account uses a verification code, enter the current code together with the password.</p><p><a href=\"\" style=\"color:#e8703a\">Back to the form</a></p>")
  fun response(status:String,html:String):ByteArray {
   val body=html.toByteArray(Charsets.UTF_8)
   return ("HTTP/1.1 $status\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray(Charsets.US_ASCII)+body

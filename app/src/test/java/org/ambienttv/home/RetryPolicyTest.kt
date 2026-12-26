@@ -60,18 +60,4 @@ class RetryPolicyTest {
   // A clock that runs backwards starts afresh instead of counting a negative gap.
   assertFalse(outage.failed(5_000))
  }
- @Test fun keptStillsAreBoundedAndNamedWithoutTheirSource(){
-  val name=ArtDisk.fileName("plex-art://server/12345")
-  assertEquals(name,ArtDisk.fileName("plex-art://server/12345"))
-  assertNotEquals(name,ArtDisk.fileName("plex-art://server/12346"))
-  assertTrue(name.matches(Regex("[0-9a-f]{32}\\.jpg")))
-  val files=(1..30).map{"f$it" to it*1000L}
-  val extra=ArtDisk.surplus(files,ArtDisk.MAX_FILES)
-  assertEquals((1..6).map{"f$it"}.toSet(),extra.toSet())
-  assertTrue(ArtDisk.surplus(files.take(ArtDisk.MAX_FILES)).isEmpty())
-  assertTrue(ArtDisk.fresh(0));assertTrue(ArtDisk.fresh(ArtDisk.FRESH_MS-1));assertFalse(ArtDisk.fresh(ArtDisk.FRESH_MS))
-  assertTrue(ArtDisk.usable(ArtDisk.FRESH_MS));assertFalse(ArtDisk.usable(ArtDisk.KEEP_MS))
-  // A file dated in the future (the TV's clock was wrong) is neither shown nor trusted.
-  assertFalse(ArtDisk.usable(-1));assertFalse(ArtDisk.fresh(-1))
- }
 }

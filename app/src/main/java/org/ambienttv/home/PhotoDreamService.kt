@@ -46,9 +46,12 @@ class PhotoDreamService:DreamService() {
    val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
    if(!DreamPolicy.mayRun(audio.isMusicActive)) { finish();return }
    val now=SystemClock.elapsedRealtime()
-   if(now>=nextFrame && !rendering) { nextFrame=now+DreamPolicy.INTERVAL;render() }
+   if(now>=nextFrame && !rendering) { 
+    val collage=picture as? CollageView
+    if(collage!=null){nextFrame=now+CollagePolicy.interval(collage.cells.size);renderTile(collage)} else {nextFrame=now+DreamPolicy.INTERVAL;render()}
+   }
    picture.updateHeader()
-   handler.postDelayed(this,1000L.coerceAtLeast(minOf(5000L,60000-System.currentTimeMillis()%60000)))
+   handler.postDelayed(this,1000L.coerceAtLeast(minOf(5000L,60000-System.currentTimeMillis()%60000,if(nextFrame>now)nextFrame-now else 5000L)))
   }
  }
  override fun onAttachedToWindow() {
@@ -57,22 +60,78 @@ class PhotoDreamService:DreamService() {
   isFullscreen=true
   isScreenBright=false // Keep the existing OS dim/sleep policy; no extra keep-awake flag.
   window?.decorView?.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-  window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-  heroStyle=getSharedPreferences("dream",0).getString("style","hero")!="classic"
-  picture=if(heroStyle)HeroDreamView(this) else DreamView(this);setContentView(picture as View)
+  CouchTheme.protect(window)
+  val style=getSharedPreferences("dream",0).getString("style","hero")
+  heroStyle=style=="hero"
+  // The arrangement is mirrored at random each time, which also spares the screen from fixed lines.
+  val random=Random()
+  picture=when(style){
+   "collage"->CollageView(this,CollagePolicy.cells(getSharedPreferences("dream",0).getInt("tiles",4),CollageTiles.uprightShare(Photos.currentFiles(this)),random.nextBoolean(),random.nextBoolean()))
+   "classic"->DreamView(this)
+   else->HeroDreamView(this)
+  }
+  heroStyle=picture is HeroDreamView
+  setContentView(picture as View)
  }
+ private val sequence=SlideSequence()
  override fun onDreamingStarted() {
   super.onDreamingStarted()
   backDismissed=false
   val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
   if(audio.isMusicActive) { finish();return }
-  active=true;generation++;nextFrame=0
+  active=true;generation++;nextFrame=0;onTiles=arrayOfNulls(0);turns.clear()
   val files=Photos.currentFiles(this);sequenceGeneration=files.firstOrNull()?.name?.substringBefore('-').orEmpty()
   val sequencePrefs=getSharedPreferences("dream",0)
   startIndex=PhotoPoolPolicy.startCursor(sequencePrefs.getString("cursorGeneration","").orEmpty(),sequenceGeneration,sequencePrefs.getInt("cursor",0),files.size)
   picture.startBackground()
   getSharedPreferences("dream-state",0).edit().putBoolean("active",true).putBoolean("backgroundMotion",picture.motionEnabled).putLong("startedAt",System.currentTimeMillis()).apply()
   handler.post(tick)
+ }
+ private var onTiles=arrayOfNulls<String>(0)
+ private var turns=mutableListOf<Int>()
+ private var lastTurn=-1
+ /** Changes one place of the collage, or fills every place the first time. */
+ private fun renderTile(collage:CollageView) {
+  rendering=true
+  Photos.refresh(applicationContext);WeatherStore.refresh(applicationContext)
+  val token=generation;val files=Photos.currentFiles(this)
+  if(files.isEmpty()){rendering=false;return}
+  val currentGeneration=files.first().name.substringBefore('-')
+  if(currentGeneration!=sequenceGeneration){sequenceGeneration=currentGeneration;startIndex=0}
+  if(onTiles.size!=collage.cells.size)onTiles=arrayOfNulls(collage.cells.size)
+  val places=if(onTiles.any{it==null})onTiles.indices.filter{onTiles[it]==null} else {
+   if(turns.isEmpty())turns=CollagePolicy.round(collage.cells.size,lastTurn,Random()).toMutableList()
+   lastTurn=turns.removeAt(0);listOf(lastTurn)
+  }
+  val start=startIndex;val showing=onTiles.filterNotNull().toMutableSet()
+  worker.execute {
+   val tiles=mutableListOf<Pair<String,CollageTile>>();var at=start
+   try {
+    val names=files.map{it.name}
+    val times=try{org.json.JSONObject(getSharedPreferences("state",0).getString("photoTimes","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    for(place in places) {
+     val cell=collage.cells[place]
+     val slide=sequence.pick(names,at,showing){CollageTiles.upright(files[it])==cell.upright}
+     at+=slide.advance
+     val name=names[slide.main];val now=System.currentTimeMillis()
+     val tile=try{CollageTiles.make(files[slide.main],place,cell,PhotoCaption.lines(PhotoCaption.seconds(name,times),now,null)?.first)}catch(_:Exception){null}
+     if(tile!=null){tiles.add(name to tile);showing.add(name)}
+    }
+   } catch(_:Exception) { /* The photos already on screen stay. */ }
+   handler.post {
+    rendering=false
+    if(!active || token!=generation){tiles.forEach{it.second.bitmap.recycle()};return@post}
+    tiles.forEach{(name,tile)->onTiles[tile.place]=name;collage.put(tile)}
+    moveOn(at-start,files.size,currentGeneration)
+   }
+  }
+ }
+ /** Remembers the place in the random order, and asks for a new set once this one has been seen. */
+ private fun moveOn(advance:Int,size:Int,key:String) {
+  val store=getSharedPreferences("state",0)
+  if(startIndex+advance>=size && store.getLong("libraryCount",0)>size)store.edit().putBoolean("poolShown",true).apply()
+  startIndex=PhotoPoolPolicy.nextCursor(startIndex,advance,size)
+  getSharedPreferences("dream",0).edit().putInt("cursor",startIndex).putString("cursorGeneration",key).apply()
  }
  private fun render() {
   rendering=true
@@ -96,37 +155,37 @@ class PhotoDreamService:DreamService() {
    try {
     if(files.isNotEmpty()) {
      if(heroStyle){
-      val currentIndex=Math.floorMod(startIndex,files.size)
-      framing=PhotoFraming.mode(applicationContext,files[currentIndex].name.substringAfter('-'))
-      val times=try{org.json.JSONObject(getSharedPreferences("state",0).getString("photoTimes","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-      val now=System.currentTimeMillis();val birth=AppPreferences.birthdaySeconds(applicationContext)
-      fun lines(index:Int)=PhotoCaption.lines(PhotoCaption.seconds(files[index].name,times),now,birth)
-      val main=PhotoDecoding.load(files[currentIndex])
-      // An upright photo shares the screen with the upright photos that follow it. A framing the
-      // owner chose for this photo is respected by showing it alone.
-      val want=if(main==null || framing!="auto")1 else HeroLayoutPolicy.count(main.width.toFloat()/main.height)
-      val partners=mutableListOf<Pair<Int,Bitmap>>();var contiguous=true;var offset=1
-      while(partners.size<want-1 && offset<minOf(files.size,8)){
-       val index=(currentIndex+offset)%files.size
+      // Decides what to show next; photos it had to open to decide are kept in [opened].
+      var main:Bitmap?=null;val opened=HashMap<Int,Bitmap>()
+      val slide=sequence.next(files.map{it.name},startIndex,{index->
+       framing=PhotoFraming.mode(applicationContext,files[index].name.substringAfter('-'))
+       main=PhotoDecoding.load(files[index])
+       // An upright photo shares the screen with the upright photos that follow it. A framing the
+       // owner chose for this photo is respected by showing it alone.
+       main?.let{if(framing!="auto")1 else HeroLayoutPolicy.count(it.width.toFloat()/it.height)} ?: 1
+      }){index->
        val candidate=try{PhotoDecoding.load(files[index])}catch(_:Exception){null}
-       if(candidate!=null && HeroLayoutPolicy.upright(candidate.width.toFloat()/candidate.height))partners.add(index to candidate)
-       else{candidate?.recycle();contiguous=false}
-       offset++
+       if(candidate!=null && HeroLayoutPolicy.upright(candidate.width.toFloat()/candidate.height)){opened[index]=candidate;true} else {candidate?.recycle();false}
       }
-      if(main!=null && partners.isNotEmpty()){
-       val shown=listOf(currentIndex to main)+partners
+      val currentIndex=slide.main;val partners=slide.partners.map{it to opened.getValue(it)}
+      count=slide.advance
+      val times=try{org.json.JSONObject(getSharedPreferences("state",0).getString("photoTimes","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+      val now=System.currentTimeMillis();val birth:Long?=null
+      fun lines(index:Int)=PhotoCaption.lines(PhotoCaption.seconds(files[index].name,times),now,birth)
+      val photo=main
+      if(photo!=null && partners.isNotEmpty()){
+       val shown=listOf(currentIndex to photo)+partners
        bitmap=HeroComposite.compose(shown.map{it.second})
        captions=HeroLayoutPolicy.panels(shown.size).mapIndexed{i,panel->HeroCaption(panel.first.toFloat(),lines(shown[i].first))}
-       // Skipping a landscape photo to find a partner must not drop it from the sequence.
-       count=if(contiguous)shown.size else 1
       } else {
-       bitmap=main;face=main?.let{HeroComposition.detect(it)};count=1
+       bitmap=photo;face=photo?.let{HeroComposition.detect(it)}
        captions=listOf(HeroCaption(0f,lines(currentIndex)))
       }
       heroBackground=bitmap?.let{HeroBackdrop.create(it,face)}
       // A compact strip of what comes next. Three photos across leave no clear corner for it.
-      val onScreen=(listOf(currentIndex)+partners.map{it.first}).toSet()
-      if(onScreen.size<3)previews=HeroLayoutPolicy.upNext(files.size,currentIndex+count,onScreen).mapNotNull{index->try{PhotoDecoding.load(files[index],256,256)}catch(_:Exception){null}}
+      val onScreen=(listOf(currentIndex)+slide.partners).toSet()
+      val seen=onScreen+files.indices.filter{sequence.shownEarly(files[it].name)}
+      if(onScreen.size<3)previews=HeroLayoutPolicy.upNext(files.size,startIndex+count,seen).mapNotNull{index->try{PhotoDecoding.load(files[index],256,256)}catch(_:Exception){null}}
       selection=-1
      } else {
      val candidates=DreamPolicy.indices(files.size,startIndex,3).map { files[it] }
@@ -148,8 +207,7 @@ class PhotoDreamService:DreamService() {
     if(!active || token!=generation) { result?.recycle();cachedBackdrop?.recycle();previewImages.forEach{it.recycle()};return@post }
     if(result!=null) {
      if(picture is HeroDreamView)(picture as HeroDreamView).showHero(result,previewImages,selectedPreview,heroFace,cachedBackdrop,framing,heroCaptions) else picture.show(result)
-     startIndex=PhotoPoolPolicy.nextCursor(startIndex,columns,files.size)
-     getSharedPreferences("dream",0).edit().putInt("cursor",startIndex).putString("cursorGeneration",sequenceKey).apply()
+     moveOn(columns,files.size,sequenceKey)
      val state=getSharedPreferences("dream-state",0)
      state.edit().putInt("frames",state.getInt("frames",0)+1).putInt("columns",columns).putInt("fittedAreaPercent",coveragePercent).putString("layoutPolicy",if(heroStyle)"hero-v1" else "area-fit-v1").putLong("frameAt",System.currentTimeMillis()).apply()
     } else {cachedBackdrop?.recycle();previewImages.forEach{it.recycle()}}
@@ -180,7 +238,7 @@ internal class DreamView(c:Context,private val previewPanel:WeatherPanel?=null):
  private var fadeAt=0L
  private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  private val weatherPaint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
- private val clockTypeface=Typeface.create("sans-serif",Typeface.NORMAL)
+ private val clockTypeface=CouchTheme.sans(c)
  private val sourceRect=Rect(48,DreamPolicy.TOP,1872,DreamPolicy.BOTTOM)
  private val destinationRect=RectF(48f,DreamPolicy.TOP.toFloat(),1872f,DreamPolicy.BOTTOM.toFloat())
  private val backgroundPaint=Paint()
@@ -207,7 +265,7 @@ internal class DreamView(c:Context,private val previewPanel:WeatherPanel?=null):
  override fun onDetachedFromWindow() { stopBackground();super.onDetachedFromWindow() }
  private var headerMinute=-1L
  private var panel=previewPanel ?: WeatherStore.panel(c)
- private val clock=SimpleDateFormat("HH:mm · EEE, d MMM",Locale.getDefault()).apply { timeZone=TimeZone.getDefault() }
+ private val clock=SimpleDateFormat(clockPattern(c)+" · "+datePattern(),Locale.getDefault()).apply { timeZone=TimeZone.getDefault() }
  private var clockText=clock.format(Date())
  override fun updateHeader() {
   val minute=System.currentTimeMillis()/60000
@@ -220,7 +278,7 @@ internal class DreamView(c:Context,private val previewPanel:WeatherPanel?=null):
  }
  override fun clear() { stopBackground();previous?.recycle();previous=null;current?.recycle();current=null }
  override fun onDraw(canvas:Canvas) {
-  super.onDraw(canvas);canvas.drawColor(Color.rgb(13,19,25))
+  super.onDraw(canvas);canvas.drawColor(CouchTheme.BG)
   val scale=min(width/1920f,height/1080f)
   canvas.save();canvas.translate((width-1920*scale)/2,(height-1080*scale)/2);canvas.scale(scale,scale)
   if(motionEnabled) {
@@ -236,7 +294,7 @@ internal class DreamView(c:Context,private val previewPanel:WeatherPanel?=null):
   paint.alpha=if(previous==null)255 else (255*fraction).toInt();current?.let { canvas.drawBitmap(it,sourceRect,destinationRect,paint) };paint.alpha=255
   if(current==null) {
    paint.color=Color.WHITE;paint.textSize=30f;paint.textAlign=Paint.Align.CENTER
-   canvas.drawText("No cached photos available",960f,570f,paint)
+   canvas.drawText("No photos stored yet. Open Couch Photos to choose some.",960f,570f,paint)
   }
   if(AppPreferences.weatherEnabled(context))WeatherRenderer.drawPanel(canvas,panel,weatherPaint,AppPreferences.weatherLabel(context))
   paint.typeface=clockTypeface;paint.color=Color.WHITE;paint.textAlign=Paint.Align.RIGHT;paint.textSize=32f

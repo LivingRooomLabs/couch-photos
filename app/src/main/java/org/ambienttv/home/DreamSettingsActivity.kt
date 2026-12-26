@@ -2,25 +2,32 @@ package org.ambienttv.home
 
 import android.app.Activity
 import android.os.Bundle
-import android.graphics.Color
 import android.widget.*
 
 class DreamSettingsActivity:Activity() {
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
-  val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(64,40,64,40);setBackgroundColor(Color.rgb(13,19,25)) }
-  val title=TextView(this).apply { text="Ambient TV screensaver";textSize=28f;setTextColor(Color.WHITE) };root.addView(title)
-  val help=TextView(this).apply { text="Single photo hero · change every minute\nHero uses a soft matching backdrop. Portrait edges may be cropped when a face is detected. Remote input exits.\nHome layout and sign-in remain unchanged.";textSize=20f;setTextColor(Color.LTGRAY) };root.addView(help)
+  val density=resources.displayMetrics.density;fun dp(n:Int)=(n*density+.5f).toInt()
+  val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(48),dp(28),dp(48),dp(28));setBackgroundColor(CouchTheme.BG) }
+  root.addView(TextView(this).apply { text="Photo layout";textSize=28f;setTextColor(CouchTheme.INK);typeface=CouchTheme.brand(this@DreamSettingsActivity,700) })
+  root.addView(TextView(this).apply { text="Each photo stays for about a minute.";textSize=16f;setTextColor(CouchTheme.MUTED);typeface=CouchTheme.sans(this@DreamSettingsActivity);setPadding(0,dp(4),0,dp(12)) })
   val group=RadioGroup(this)
-  listOf("Hero photo with previews","Classic Auto","Classic 1 photo","Classic 2 columns","Classic 3 columns").forEachIndexed { mode,label ->
-   group.addView(RadioButton(this).apply { id=mode+100;text=label;textSize=24f;minHeight=72;setTextColor(Color.WHITE) })
+  // What each choice saves: the style, photos across when framed, and places in the collage.
+  val choices=listOf(
+   Triple("Full screen, with the next photos in the corner","hero",0),
+   Triple("Collage of 4, changing one photo at a time","collage",4),
+   Triple("Collage of 6, changing one photo at a time","collage",6),
+   Triple("Framed, automatic","classic",0),Triple("Framed, 1 photo","classic",1),Triple("Framed, 2 photos","classic",2),Triple("Framed, 3 photos","classic",3))
+  choices.forEachIndexed { index,(label,_,_) ->
+   group.addView(RadioButton(this).apply { id=index+100;text=label;textSize=17f;minHeight=dp(48);setTextColor(CouchTheme.INK);typeface=CouchTheme.sans(this@DreamSettingsActivity,500);buttonTintList=CouchTheme.tint;setPadding(dp(10),0,dp(12),0);background=CouchTheme.control(density) },RadioGroup.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(4)})
   }
   val prefs=getSharedPreferences("dream",0)
-  group.check(if(prefs.getString("style","hero")=="classic")101+prefs.getInt("columns",0).coerceIn(0,3) else 100)
-  group.setOnCheckedChangeListener { _,id -> prefs.edit().putString("style",if(id==100)"hero" else "classic").putInt("columns",if(id==100)0 else id-101).apply() }
+  val style=prefs.getString("style","hero");val number=prefs.getInt(if(style=="collage")"tiles" else "columns",0)
+  group.check(100+choices.indexOfFirst{it.second==style && (style=="hero" || it.third==number)}.coerceAtLeast(0))
+  group.setOnCheckedChangeListener { _,id -> val (_,chosen,amount)=choices[id-100]
+   prefs.edit().putString("style",chosen).putInt(if(chosen=="collage")"tiles" else "columns",amount).apply() }
   root.addView(group)
-  root.addView(Button(this).apply{text="Default photo framing";setOnClickListener{PhotoFraming.choose(this@DreamSettingsActivity)}})
-  root.addView(TextView(this).apply { text="Weather: open-meteo.com · CC BY 4.0\nhttps://open-meteo.com/ · https://creativecommons.org/licenses/by/4.0/\nTemperature rounded and conditions shortened. Cached photos continue when the NAS is unavailable.";textSize=16f;setTextColor(Color.LTGRAY);android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS);movementMethod=android.text.method.LinkMovementMethod.getInstance() })
-  setContentView(ScrollView(this).apply{addView(root)});group.findViewById<RadioButton>(group.checkedRadioButtonId).requestFocus()
+  root.addView(Button(this).apply{text="How full-screen photos are cropped";isAllCaps=false;textSize=17f;minHeight=dp(52);stateListAnimator=null;setTextColor(CouchTheme.INK);typeface=CouchTheme.sans(this@DreamSettingsActivity,600);background=CouchTheme.control(density);setOnClickListener{PhotoFraming.choose(this@DreamSettingsActivity)}},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+  setContentView(ScrollView(this).apply{setBackgroundColor(CouchTheme.BG);addView(root)});group.findViewById<RadioButton>(group.checkedRadioButtonId).requestFocus()
  }
 }

@@ -21,7 +21,7 @@ object WeatherRenderer {
  /** Shared renderer for synthetic device verification; callers pass only their own files. */
  @Synchronized internal fun composeSources(c: Context,sources: List<File>,panel: WeatherPanel,fullHeight:Boolean=false): File {
   require(sources.size in 1..3)
-  val key=MessageDigest.getInstance("SHA-256").digest(("triptych-v6|dream=$fullHeight|style=${if(fullHeight)2 else 1}|${sources.joinToString { it.name }}|${if(fullHeight) "" else panel}").toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+  val key=MessageDigest.getInstance("SHA-256").digest(("couch-v1|dream=$fullHeight|style=${if(fullHeight)2 else 1}|${sources.joinToString { it.name }}|${if(fullHeight) "" else panel}").toByteArray()).take(16).joinToString("") { "%02x".format(it) }
   val directory=File(c.cacheDir,"weather-frames").apply { mkdirs() }
   val output=File(directory,"$key.jpg")
   if(output.isFile && output.length()>0) { output.setLastModified(System.currentTimeMillis()); return output }
@@ -29,7 +29,7 @@ object WeatherRenderer {
   try {
    frame=Bitmap.createBitmap(WeatherLayout.WIDTH,WeatherLayout.HEIGHT,Bitmap.Config.ARGB_8888)
    val canvas=Canvas(frame)
-   canvas.drawColor(Color.rgb(13,19,25))
+   canvas.drawColor(CouchTheme.BG)
    val gap=16f; val margin=48f; val top=if(fullHeight)DreamPolicy.TOP.toFloat() else WeatherLayout.PHOTO_TOP; val bottom=if(fullHeight)DreamPolicy.BOTTOM.toFloat() else WeatherLayout.PHOTO_BOTTOM
    val cellWidth=(1920f-2*margin-gap*(sources.size-1))/sources.size
    // Decode and recycle one source at a time, keeping peak pixel memory bounded.
@@ -37,7 +37,7 @@ object WeatherRenderer {
    sources.forEachIndexed { index,file ->
     val left=margin+index*(cellWidth+gap)
     val cell=RectF(left,top,left+cellWidth,bottom)
-    paint.color=Color.rgb(21,29,37); paint.style=Paint.Style.FILL
+    paint.color=CouchTheme.SURFACE; paint.style=Paint.Style.FILL
     canvas.drawRoundRect(cell,10f,10f,paint)
     var photo: Bitmap?=null
     try {

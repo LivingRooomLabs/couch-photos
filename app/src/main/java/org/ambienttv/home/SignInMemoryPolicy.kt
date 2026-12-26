@@ -1,7 +1,7 @@
 package org.ambienttv.home
 /** When a saved sign-in may be used to renew an ended NAS session, and when it must be dropped. */
 object SignInMemoryPolicy {
- const val DEVICE_NAME="Ambient TV"
+ const val DEVICE_NAME="Couch Photos"
  /** Codes the NAS uses for a session that has ended or is not valid. */
  fun ended(code:Int)=code in listOf(106,107,119)
  /**

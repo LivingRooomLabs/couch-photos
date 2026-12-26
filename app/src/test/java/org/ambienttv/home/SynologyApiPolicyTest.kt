@@ -7,7 +7,7 @@ class SynologyApiPolicyTest {
   val plain=SynologyApiPolicy.loginParams("u","p","","",false)
   assertEquals(setOf("account","passwd","session","format"),plain.keys)
   val first=SynologyApiPolicy.loginParams("u","p","123456","",true)
-  assertEquals("123456",first["otp_code"]);assertEquals("yes",first["enable_device_token"]);assertEquals("Ambient TV",first["device_name"]);assertFalse(first.containsKey("device_id"))
+  assertEquals("123456",first["otp_code"]);assertEquals("yes",first["enable_device_token"]);assertEquals("Couch Photos",first["device_name"]);assertFalse(first.containsKey("device_id"))
   val later=SynologyApiPolicy.loginParams("u","p","","token",true)
   assertEquals("token",later["device_id"]);assertFalse(later.containsKey("otp_code"))
  }

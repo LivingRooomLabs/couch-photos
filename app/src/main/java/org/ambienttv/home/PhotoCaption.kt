@@ -34,7 +34,7 @@ internal object PhotoCaption {
   return "$months months"+(if(weeks==0)"" else if(weeks==1)", 1 week" else ", $weeks weeks")+" old"
  }
  /** Whole years between the capture day and today when both fall on the same day of the year; null otherwise. */
- fun yearsAgoToday(taken:Long,now:Long,zone:TimeZone=TimeZone.getTimeZone("Europe/London")):Int? {
+ fun yearsAgoToday(taken:Long,now:Long,zone:TimeZone=TimeZone.getDefault()):Int? {
   if(taken<=0)return null
   val then=utc(taken);val today=java.util.GregorianCalendar(zone).apply{timeInMillis=now}
   if(then.get(java.util.Calendar.MONTH)!=today.get(java.util.Calendar.MONTH) || then.get(java.util.Calendar.DAY_OF_MONTH)!=today.get(java.util.Calendar.DAY_OF_MONTH))return null

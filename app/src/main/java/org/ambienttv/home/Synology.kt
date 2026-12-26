@@ -11,6 +11,7 @@ class SafeFailure(val reason: String) : Exception()
 class HttpFailure(val status: Int, val detail: String = "") : Exception()
 class Synology(val base: String, private val sid: String = "") {
  companion object {
+  private const val MAX_ITEMS=1 shl 24
   fun validateBase(raw: String): String {
    val uri = URI(raw.trim().trimEnd('/'))
    require(uri.scheme in listOf("https", "http") && !uri.host.isNullOrEmpty() && uri.userInfo == null && uri.query == null && uri.fragment == null && uri.path.orEmpty().isEmpty())
@@ -33,7 +34,10 @@ class Synology(val base: String, private val sid: String = "") {
   return conn
  }
 
+ /** What the NAS turned out to support, so only the first call of a kind is asked twice. */
+ private val negotiated=java.util.concurrent.ConcurrentHashMap<String,Pair<String,Int>>()
  fun call(api:String,method:String,params:Map<String,String> = emptyMap(),version:Int=1):JSONObject {
+  negotiated["$api@$version"]?.let{(path,supported)->return request(api,method,params,supported,path)}
   try{return request(api,method,params,version,"entry.cgi")}
   catch(e:ApiFailure){
    if(api=="SYNO.API.Info" || e.code !in listOf(102,104))throw e
@@ -41,7 +45,7 @@ class Synology(val base: String, private val sid: String = "") {
    val path=SynologyApiPolicy.path(info.getString("path"))
    val supported=SynologyApiPolicy.version(version,info.getInt("minVersion"),info.getInt("maxVersion"))
    if(path=="entry.cgi" && supported==version)throw e
-   return request(api,method,params,supported,path)
+   return request(api,method,params,supported,path).also{negotiated["$api@$version"]=path to supported}
   }
  }
  private fun request(api:String,method:String,params:Map<String,String>,version:Int,path:String):JSONObject {
@@ -60,52 +64,39 @@ class Synology(val base: String, private val sid: String = "") {
   val data=call("SYNO.API.Auth","login",SynologyApiPolicy.loginParams(user,password,otp,device,remember),6)
   return SignedIn(data.getString("sid"),data.optString("did").ifBlank{data.optString("device_id")})
  }
- fun personId(name: String): Int {
-  require(name.isNotBlank()) { "Enter a person name in Photos settings" }
-  val matches = mutableListOf<Int>()
-  for(offset in 0 until 2000 step 100) {
-   val list = call("SYNO.Foto.Browse.Person", "list", mapOf("offset" to "$offset", "limit" to "100")).getJSONArray("list")
+ /** Everyone with a name in one space. Unnamed faces are left out. */
+ fun people(space:PhotoSpace):List<PersonRef> {
+  val found=mutableListOf<PersonRef>()
+  for(offset in 0 until 10000 step 100) {
+   val list=call("${space.api}.Browse.Person","list",mapOf("offset" to "$offset","limit" to "100")).getJSONArray("list")
    for(i in 0 until list.length()) {
-    val p = list.getJSONObject(i)
-    if(p.optString("name") == name) matches.add(p.getInt("id"))
+    val person=list.getJSONObject(i);val name=person.optString("name").trim()
+    if(name.isNotEmpty())found.add(PersonRef(space,person.getInt("id"),name,person.optInt("item_count")))
    }
-   if(list.length() < 100) break
-   require(offset < 1900) { "Too many people" }
+   if(list.length()<100)break
   }
-  require(matches.size == 1) { "Person selection missing or ambiguous" }
-  return matches.single()
+  return found.distinctBy{it.id}
  }
- fun newest(person: Int): List<JSONObject> = photoPage(person,0,PhotoPoolPolicy.LIMIT,false)
- fun photoCatalog(person:Int):List<JSONObject> {
-  val items=mutableListOf<JSONObject>()
-  // Person timelines on some Photos versions ignore sort_direction. Read bounded
-  // metadata pages and order their actual dates locally, never guess an archive age.
-  for(offset in 0 until 10000 step 500) {
-   val list=call("SYNO.Foto.Browse.Item","list",mapOf("person_id" to "$person","offset" to "$offset","limit" to "500","type" to "photo","additional" to "[\"thumbnail\",\"person\"]"),7).getJSONArray("list")
-   for(i in 0 until list.length()) {
-    val item=list.getJSONObject(i)
-    require(item.optString("type") in listOf("photo","live") && item.has("time"))
-    val evidence=item.optJSONObject("additional")?.opt("person")
-    if(evidence !is org.json.JSONArray)throw SafeFailure("Person membership unavailable: shape=${evidence?.javaClass?.simpleName ?: "missing"}")
-    if((0 until evidence.length()).any{evidence.optJSONObject(it)?.optInt("id",-1)==person})items.add(item)
-   }
-   if(list.length()<500)return items.distinctBy{it.getInt("id")}.sortedByDescending{it.getLong("time")}
-  }
-  throw SafeFailure("Photo catalog exceeds the bounded 10000-photo scan; previous photos kept")
+ /** How many items a whole space, or one person in it, holds. Asks the NAS; if it will not say, finds the end of the list. */
+ fun count(space:PhotoSpace,person:Int?):Int {
+  try{return call("${space.api}.Browse.Item","count",scope(person)).getInt("count")}
+  catch(e:ApiFailure){if(SignInMemoryPolicy.ended(e.code))throw e}
+  catch(_:org.json.JSONException){}
+  if(itemAt(space,person,0)==null)return 0
+  var low=1;var high=2
+  while(high<MAX_ITEMS && itemAt(space,person,high-1)!=null){low=high;high*=2}
+  while(high-low>1){val middle=low+(high-low)/2;if(itemAt(space,person,middle-1)!=null)low=middle else high=middle}
+  return low
  }
- fun photoPage(person:Int,offset:Int,limit:Int,oldestFirst:Boolean):List<JSONObject> {
-  require(offset in 0..1000000 && limit in 1..PhotoPoolPolicy.LIMIT)
-  val list = call("SYNO.Foto.Browse.Item", "list", mapOf("person_id" to "$person", "offset" to "$offset", "limit" to limit.toString(), "type" to "photo", "sort_by" to JSONObject.quote("takentime"), "sort_direction" to JSONObject.quote(if(oldestFirst)"asc" else "desc"), "additional" to "[\"thumbnail\",\"person\"]"), 1).getJSONArray("list")
-  val items = (0 until list.length()).map { list.getJSONObject(it) }
-  if(!items.all { it.optString("type") in listOf("photo", "live") && it.has("time") }) throw SafeFailure("Invalid photo item type or missing date")
-  require(items.zipWithNext().all { (a,b) -> if(oldestFirst)a.getLong("time") <= b.getLong("time") else a.getLong("time") >= b.getLong("time") }) { "NAS did not return requested date order" }
-  return items.distinctBy {it.getInt("id")}.take(limit)
- }
- fun thumbnail(item: JSONObject): ByteArray {
+ private fun scope(person:Int?):Map<String,String> = if(person==null)emptyMap() else mapOf("person_id" to "$person")
+ /** The single item at a position in the list, or null past its end. */
+ fun itemAt(space:PhotoSpace,person:Int?,offset:Int):JSONObject? =
+  call("${space.api}.Browse.Item","list",scope(person)+mapOf("offset" to "$offset","limit" to "1","additional" to "[\"thumbnail\",\"person\"]"),7).getJSONArray("list").optJSONObject(0)
+ fun thumbnail(item: JSONObject,space:PhotoSpace=PhotoSpace.PERSONAL): ByteArray {
   val thumb=item.optJSONObject("additional")?.optJSONObject("thumbnail")
   val unit=thumb?.optInt("unit_id",item.getInt("id")) ?: item.getInt("id")
   val size=if(thumb?.optString("xl")=="ready") "xl" else if(thumb?.optString("m")=="ready") "m" else "xl"
-  val params = mutableMapOf("api" to "SYNO.Foto.Thumbnail", "method" to "get", "version" to "1", "mode" to "download", "id" to unit.toString(), "type" to "unit", "size" to size)
+  val params = mutableMapOf("api" to "${space.api}.Thumbnail", "method" to "get", "version" to "1", "mode" to "download", "id" to unit.toString(), "type" to "unit", "size" to size)
   thumb?.optString("cache_key")?.takeIf { it.isNotEmpty() }?.let { params["cache_key"] = it }
   val conn = connection(params, get=true)
   try {
