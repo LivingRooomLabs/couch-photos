@@ -32,6 +32,8 @@ internal class PhotoLayout(val text:String,val style:String,val amount:Int) {
 
 internal object PhoneAccess {
  fun timeText(seconds:Int)=if(seconds<60)"$seconds sec" else "${seconds/60} min"
+ fun everyText(photos:Int)=if(photos==0)"No videos" else "After $photos photos"
+ fun lengthText(seconds:Int)=if(seconds==0)"To the end" else timeText(seconds)
  /** A QR code with its quiet border, drawn in whole pixels so that it stays sharp. */
  fun qr(text:String,dot:Int=8):Bitmap {
   val grid=QRCodeWriter().encode(text,BarcodeFormat.QR_CODE,0,0,mapOf(EncodeHintType.MARGIN to 4))
@@ -47,7 +49,10 @@ internal object PhoneAccess {
    known.map{PhoneSignInPolicy.Option(it.key,it.name+(if(it.count>0)" · ${it.count} photos" else "")+", "+it.space.label,it.key in chosen)},
    PhotoSpace.values().map{PhoneSignInPolicy.Option(it.name,it.label,AppPreferences.useSpace(c,it))},
    AppPreferences.PHOTO_SECONDS.map{PhoneSignInPolicy.Option("$it",timeText(it),it==AppPreferences.photoSeconds(c))},
-   PhotoLayout.all.map{PhoneSignInPolicy.Option(it.key,it.text,it.key==PhotoLayout.current(c).key)})
+   PhotoLayout.all.map{PhoneSignInPolicy.Option(it.key,it.text,it.key==PhotoLayout.current(c).key)},
+   AppPreferences.VIDEO_EVERY.map{PhoneSignInPolicy.Option("$it",everyText(it),it==AppPreferences.videoEvery(c))},
+   AppPreferences.VIDEO_SECONDS.map{PhoneSignInPolicy.Option("$it",lengthText(it),it==AppPreferences.videoSeconds(c))},AppPreferences.videoSound(c),
+   if(AppPreferences.hasNas(c) && SharedFolder.has(c))PhotoOrigin.values().map{PhoneSignInPolicy.Option(it.name,it.label,it==AppPreferences.origin(c))} else emptyList(),AppPreferences.hasNas(c))
  }
  class Saved(val note:String,val reload:Boolean)
  /** Saves what the phone sent, accepting only values the page offers. [Saved.reload] says whether other photos are needed. */
@@ -56,15 +61,27 @@ internal object PhoneAccess {
   val all=values("show").firstOrNull()!="people"
   val known=AppPreferences.knownPeople(c);val people=known.filter{it.key in values("person")}
   val spaces=PhotoSpace.values().filter{it.name in values("space")}
-  if(spaces.isEmpty())return Saved("Not saved: tick at least one space to look in.",false)
-  if(!all && people.none{it.space in spaces})return Saved("Not saved: tick at least one person, or choose All photos.",false)
+  val nas=AppPreferences.hasNas(c)
+  if(nas && spaces.isEmpty())return Saved("Not saved: tick at least one space to look in.",false)
+  if(nas && !all && people.none{it.space in spaces})return Saved("Not saved: tick at least one person, or choose All photos.",false)
   val before=Triple(AppPreferences.showAll(c),PersonRef.resolve(AppPreferences.people(c),known).map{it.key}.toSet(),AppPreferences.spaces(c))
-  AppPreferences.setShowAll(c,all)
-  AppPreferences.savePeople(c,people)
-  PhotoSpace.values().forEach{AppPreferences.setUseSpace(c,it,it in spaces)}
+  if(nas) {
+   AppPreferences.setShowAll(c,all)
+   AppPreferences.savePeople(c,people)
+   PhotoSpace.values().forEach{AppPreferences.setUseSpace(c,it,it in spaces)}
+  }
   values("seconds").firstOrNull()?.toIntOrNull()?.takeIf{it in AppPreferences.PHOTO_SECONDS}?.let{AppPreferences.setPhotoSeconds(c,it)}
   PhotoLayout.all.firstOrNull{it.key==values("layout").firstOrNull()}?.let{PhotoLayout.save(c,it)}
-  val changed=before.first!=all || before.third!=spaces || (!all && before.second!=people.map{it.key}.toSet())
-  return Saved("Saved on the TV.",changed || values("shuffle").isNotEmpty())
+  // Videos are listed together with the photos, so switching them on needs a new set.
+  var videosOn=false
+  values("videos").firstOrNull()?.toIntOrNull()?.takeIf{it in AppPreferences.VIDEO_EVERY}?.let{
+   videosOn=it>0 && AppPreferences.videoEvery(c)==0
+   AppPreferences.setVideoEvery(c,it);AppPreferences.setVideoSound(c,values("sound").isNotEmpty())
+  }
+  values("length").firstOrNull()?.toIntOrNull()?.takeIf{it in AppPreferences.VIDEO_SECONDS}?.let{AppPreferences.setVideoSeconds(c,it)}
+  val origin=AppPreferences.origin(c)
+  PhotoOrigin.values().firstOrNull{it.name==values("origin").firstOrNull()}?.let{AppPreferences.setOrigin(c,it)}
+  val changed=AppPreferences.origin(c)!=origin || before.first!=all || before.third!=spaces || (!all && before.second!=people.map{it.key}.toSet())
+  return Saved("Saved on the TV.",changed || videosOn || values("shuffle").isNotEmpty())
  }
 }

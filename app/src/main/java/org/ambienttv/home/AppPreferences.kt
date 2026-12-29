@@ -25,6 +25,22 @@ internal object AppPreferences {
  val PHOTO_SECONDS=listOf(10,30,60,120,300,600)
  fun photoSeconds(c:Context)=prefs(c).getInt("photoSeconds",60).takeIf{it in PHOTO_SECONDS} ?: 60
  fun setPhotoSeconds(c:Context,seconds:Int){prefs(c).edit().putInt("photoSeconds",seconds).commit()}
+ /** Where photos come from, given what is set up. */
+ fun origin(c:Context)=PhotoOrigin.usable(PhotoOrigin.values().firstOrNull{it.name==saved(c,"origin")},hasNas(c),SharedFolder.has(c))
+ fun setOrigin(c:Context,origin:PhotoOrigin){prefs(c).edit().putString("origin",origin.name).commit()}
+ fun hasNas(c:Context)=!demo(c) && Vault(c).read()!=null
+ /** Demo pictures are shown only while neither a NAS nor a folder is set up. */
+ fun updateDemo(c:Context){setDemo(c,Vault(c).read()==null && !SharedFolder.has(c))}
+ /** A video plays after this many photos; 0 shows none. */
+ val VIDEO_EVERY=listOf(0,5,10,20)
+ fun videoEvery(c:Context)=prefs(c).getInt("videoEvery",0).takeIf{it in VIDEO_EVERY} ?: 0
+ fun setVideoEvery(c:Context,photos:Int){prefs(c).edit().putInt("videoEvery",photos).commit()}
+ /** The longest a video plays, in seconds; 0 plays it to its end. */
+ val VIDEO_SECONDS=listOf(15,30,60,0)
+ fun videoSeconds(c:Context)=prefs(c).getInt("videoSeconds",30).takeIf{it in VIDEO_SECONDS} ?: 30
+ fun setVideoSeconds(c:Context,seconds:Int){prefs(c).edit().putInt("videoSeconds",seconds).commit()}
+ fun videoSound(c:Context)=prefs(c).getBoolean("videoSound",false)
+ fun setVideoSound(c:Context,on:Boolean){prefs(c).edit().putBoolean("videoSound",on).commit()}
  fun dimEvening(c:Context)=prefs(c).getBoolean("dimEvening",false)
  fun setDimEvening(c:Context,enabled:Boolean){prefs(c).edit().putBoolean("dimEvening",enabled).commit()}
  /** Blank, or the YYYY-MM-DD day before which this person's photos are ignored. */

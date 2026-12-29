@@ -31,7 +31,7 @@ class PhoneSignInPolicyTest {
  }
  @Test fun settingsPageOffersEveryChoiceAndEscapesNames(){
   fun o(v:String,t:String,on:Boolean)=PhoneSignInPolicy.Option(v,t,on)
-  val page=PhoneSignInPolicy.settings("/abc234","Saved","Ready",false,listOf(o("P:4","A\"<b>",true),o("P:5","Bo",false)),listOf(o("PERSONAL","Personal",true)),listOf(o("30","30 sec",true)),listOf(o("collage-4","4 photos",true)))
+  val page=PhoneSignInPolicy.settings("/abc234","Saved","Ready",false,listOf(o("P:4","A\"<b>",true),o("P:5","Bo",false)),listOf(o("PERSONAL","Personal",true)),listOf(o("30","30 sec",true)),listOf(o("collage-4","4 photos",true)),listOf(o("10","After 10 photos",true)),listOf(o("0","To the end",true)),false)
   assertTrue(page.contains("value=\"P:4\" checked>A&quot;&lt;b&gt;"));assertTrue(page.contains("value=\"P:5\">Bo"));assertTrue(page.contains("value=\"people\" checked"));assertTrue(page.contains("value=\"collage-4\" checked"))
   assertEquals(listOf("person" to "P:4","person" to "P:5"),PhoneSignInPolicy.fields("person=P%3A4&person=P%3A5"))
   assertTrue(PhoneSignInPolicy.page("","http://x\"y",true).contains("value=\"http://x&quot;y\""))

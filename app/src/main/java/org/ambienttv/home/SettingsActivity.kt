@@ -87,9 +87,10 @@ class SettingsActivity : Activity() {
 
   phoneAddress?.let { phoneSection(it,intro) }
   val signedIn = signedIn()
-  if(signedIn) { showSection(content); signInSection(content) } else { signInSection(content); showSection(content) }
+  val ready=!AppPreferences.demo(this)
+  if(ready) { showSection(content); signInSection(content); folderSection(content) } else { signInSection(content); folderSection(content); showSection(content) }
   screensaverSection(content)
-  if(signedIn && !built) { loadPeople(); Photos.refresh(applicationContext,false,{ say(it) }) { say(it) } }
+  if(ready && !built) { if(signedIn)loadPeople(); Photos.refresh(applicationContext,false,{ say(it) }) { say(it) } }
   built=true
  }
  private var built=false
@@ -114,10 +115,22 @@ class SettingsActivity : Activity() {
  /** Answers the phone. Runs on the phone server's threads. */
  private fun phonePage(place: String, form: List<Pair<String,String>>?): String {
   val root=phone?.root.orEmpty()
-  if(place=="signin" || !signedIn()) {
-   if(form==null) return (onScreen { nasAddress() } ?: ("" to false)).let { PhoneSignInPolicy.page("",it.first,it.second) }
+  if(place=="folder") {
+   val saved=SharedFolder.details(this)
+   if(form==null) return PhoneSignInPolicy.folder(root,"",saved?.first.orEmpty(),saved?.second.orEmpty(),saved!=null)
+   val sent=form.toMap()
+   val note=if(sent["remove"]!=null) { removeFolder(); "Shared folder removed." } else {
+    val (said,kept)=SharedFolder.save(applicationContext,sent["a"].orEmpty(),sent["u"].orEmpty(),sent["p"].orEmpty())
+    if(kept) folderChanged()
+    said
+   }
+   val now=SharedFolder.details(this)
+   return PhoneSignInPolicy.folder(root,note,now?.first ?: sent["a"].orEmpty(),now?.second ?: sent["u"].orEmpty(),now!=null)
+  }
+  if(place=="signin" || AppPreferences.demo(this)) {
+   if(form==null) return (onScreen { nasAddress() } ?: ("" to false)).let { PhoneSignInPolicy.page("",it.first,it.second,root) }
    val sent=form.toMap(); val address=sent["a"].orEmpty().trim(); val http=sent["h"]!=null
-   val fields=PhoneSignInPolicy.signIn(sent) ?: return PhoneSignInPolicy.page("Enter your username and password.",address,http)
+   val fields=PhoneSignInPolicy.signIn(sent) ?: return PhoneSignInPolicy.page("Enter your username and password.",address,http,root)
    if(onScreen { phoneSignIn(address,http,fields.first,fields.second,fields.third) }!=true) return PhoneSignInPolicy.result("The TV is busy with an earlier sign-in. Try again in a moment.",root)
    val until=System.currentTimeMillis()+60000
    while(System.currentTimeMillis()<until) {
@@ -135,8 +148,45 @@ class SettingsActivity : Activity() {
   } ?: PhoneSignInPolicy.result("The TV did not answer. Check that Couch Photos is open.",root)
  }
 
+ /** After the folder was saved or removed, on any thread: new photos, and a screen that offers what is now there. */
+ private fun folderChanged() {
+  AppPreferences.updateDemo(applicationContext)
+  runOnUiThread { if(!isDestroyed) { build(); if(AppPreferences.demo(this))status.text=Photos.status(this) else reload() } }
+ }
+ private fun removeFolder() { SharedFolder.forget(applicationContext); folderChanged() }
+
+ private fun folderSection(content: LinearLayout) {
+  heading("Shared folder (optional)",content)
+  note("Photos and videos from a folder shared by a PC or NAS on your home network. Folders inside it are included.",content)
+  val saved=SharedFolder.details(this)
+  val address=field("Folder address, such as \\\\192.168.1.20\\photos",content,saved?.first.orEmpty(),uri=true)
+  val user=field("Folder username, blank if none is needed",content,saved?.second.orEmpty())
+  val password=field("Folder password"+(if(saved!=null)", blank to keep the saved one" else ""),content,secret=true)
+  val reply=label("",content,17f,CouchTheme.COUCH,CouchTheme.sans(this,600)).apply { visibility=View.GONE }
+  var trying=false
+  button("Save shared folder",content,!signedIn()) {
+   if(trying)return@button
+   trying=true; reply.visibility=View.VISIBLE; reply.text="Trying the folder…"
+   val a=address.text.toString(); val u=user.text.toString(); val p=password.text.toString(); password.text.clear()
+   worker.execute {
+    val (said,kept)=SharedFolder.save(applicationContext,a,u,p)
+    if(kept)folderChanged() else runOnUiThread { trying=false; reply.text=said }
+   }
+  }
+  if(saved!=null) button("Remove shared folder",content) { removeFolder() }
+ }
+
  private fun showSection(content: LinearLayout) {
+  if(signedIn() && SharedFolder.has(this)) {
+   heading("Where photos come from",content)
+   val origins=RadioGroup(this).apply { content.addView(this,LinearLayout.LayoutParams(-1,-2)) }
+   for(origin in PhotoOrigin.values()) choice(RadioButton(this),origin.label,origins,false) {}.apply { id=View.generateViewId(); tag=origin }
+   origins.check(origins.findViewWithTag<View>(AppPreferences.origin(this)).id)
+   origins.setOnCheckedChangeListener { group,id -> AppPreferences.setOrigin(this,group.findViewById<View>(id).tag as PhotoOrigin); reload() }
+  }
   heading("What to show",content)
+  // People and spaces belong to Synology Photos; a folder alone has neither.
+  if(!signedIn() && SharedFolder.has(this)) { note("Everything in the shared folder, picked at random.",content); button("Shuffle new photos now",content,true) { reload() }; return }
   note("Photos are picked at random from everything you choose here.",content)
   val group = RadioGroup(this).apply { content.addView(this,LinearLayout.LayoutParams(-1,-2)) }
   val all = choice(RadioButton(this),"All photos",group,false) {}.apply { id=View.generateViewId() }
@@ -178,7 +228,7 @@ class SettingsActivity : Activity() {
  private fun loadPeople() {
   val session=Vault(this).read()
   if(session==null || AppPreferences.demo(this)) { status.text="Sign in to your NAS to see the people it knows."; return }
-  if(peopleLoading)return
+  if(peopleLoading || !::peopleBox.isInitialized)return
   peopleLoading=true
   if(AppPreferences.knownPeople(this).isEmpty())showPeople()
   worker.execute {
@@ -242,11 +292,16 @@ class SettingsActivity : Activity() {
    worker.execute {
     try {
      val signed = Synology(address).signIn(username,pass,code,"",keep)
+     Photos.stop()
      Photos.clear(applicationContext)
      AppPreferences.setDemo(applicationContext,false)
      Vault(this).save(address,signed.sid)
      if(keep)SavedSignIn.save(applicationContext,address,username,pass,signed.device)
-     runOnUiThread { signingIn=false; if(!isDestroyed) { status.text="Signed in. Loading random photos…"; loadPeople() }
+     runOnUiThread { signingIn=false; if(!isDestroyed) {
+      // With a shared folder alone, this screen had no people list and no choice of where photos come from.
+      if(SharedFolder.has(this))build()
+      status.text="Signed in. Loading random photos…"; loadPeople()
+     }
       Photos.refresh(applicationContext,true,{ say(it) }) { say(it) } }
     } catch(e: ApiFailure) { runOnUiThread {
      status.text=when(e.code) { 403 -> "A verification code is needed. Enter the password and current code."
@@ -268,9 +323,10 @@ class SettingsActivity : Activity() {
   button("Sign out and erase stored photos",content) {
    val session=Vault(this).read()
    try { Photos.clear(this) } catch(_: IllegalArgumentException) { status.text="Photos are still loading. Try again in a moment."; return@button }
-   SavedSignIn.clear(this); AppPreferences.savePeople(this,emptyList()); AppPreferences.saveKnownPeople(this,emptyList()); AppPreferences.setShowAll(this,true); AppPreferences.setDemo(this,true)
+   SavedSignIn.clear(this); AppPreferences.savePeople(this,emptyList()); AppPreferences.saveKnownPeople(this,emptyList()); AppPreferences.setShowAll(this,true); AppPreferences.updateDemo(this)
    if(session!=null) worker.execute { try { Synology(session.first,session.second).call("SYNO.API.Auth","logout",mapOf("session" to "SynologyPhotos"),6) } catch(_: Exception) {} }
    build()
+   if(!AppPreferences.demo(this))reload()
   }
  }
 
@@ -280,7 +336,7 @@ class SettingsActivity : Activity() {
    val opened=listOf(android.provider.Settings.ACTION_DREAM_SETTINGS,android.provider.Settings.ACTION_DISPLAY_SETTINGS,android.provider.Settings.ACTION_SETTINGS).any { try { startActivity(android.content.Intent(it)); true } catch(_: Exception) { false } }
    if(!opened) status.text="Open the TV's Settings and look for Screen saver."
   }
-  button("Number of photos and timing",content) { startActivity(android.content.Intent(this,DreamSettingsActivity::class.java)) }
+  button("Photos, videos and timing",content) { startActivity(android.content.Intent(this,DreamSettingsActivity::class.java)) }
   choice(CheckBox(this),"Dim in the evening (9 PM to 7 AM)",content,AppPreferences.dimEvening(this)) { AppPreferences.setDimEvening(this,it) }
   val earliest=field("Only photos taken on or after (YYYY-MM-DD). Leave blank for every year",content,AppPreferences.earliestPhotoDay(this))
   button("Save date",content) {

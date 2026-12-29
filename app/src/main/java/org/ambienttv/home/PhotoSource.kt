@@ -62,8 +62,8 @@ object PhotoPick {
   * Whether a drawn item may be shown. A photo of two chosen people sits in both people's lists; it counts only
   * in the list of the lowest-numbered one, so it is as likely as any other photo and never shown twice.
   */
- fun accept(item:JSONObject,drawnFor:Int?,chosenInSpace:Set<Int>,earliest:Long?):Boolean {
-  if(item.optString("type") !in listOf("photo","live"))return false
+ fun accept(item:JSONObject,drawnFor:Int?,chosenInSpace:Set<Int>,earliest:Long?,video:Boolean=false):Boolean {
+  if(item.optString("type") !in (if(video)listOf("video") else listOf("photo","live")))return false
   if(PhotoPoolPolicy.isScreenshot(item.optString("filename")))return false
   if(!PhotoDatePolicy.keep(item.optLong("time"),earliest))return false
   if(drawnFor==null)return true

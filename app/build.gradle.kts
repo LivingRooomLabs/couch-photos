@@ -5,7 +5,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "org.ambienttv.home"
  compileSdk = 35
- defaultConfig { applicationId = "com.couchqueue.photos"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "1.0.3" }
+ defaultConfig { applicationId = "com.couchqueue.photos"; minSdk = 26; targetSdk = 35; versionCode = 6; versionName = "1.2.0" }
  val releaseStore = providers.environmentVariable("AMBIENT_KEYSTORE").orNull
  signingConfigs {
   if (releaseStore != null) create("distribution") {
@@ -16,10 +16,11 @@ android {
   }
  }
  buildTypes { getByName("release") { if (releaseStore != null) signingConfig = signingConfigs.getByName("distribution") } }
+ packaging { resources { excludes += listOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES") } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
-dependencies { implementation(project(":api")); implementation("com.google.zxing:core:3.5.3"); testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }
+dependencies { implementation(project(":api")); implementation("com.google.zxing:core:3.5.3"); implementation("androidx.media3:media3-exoplayer:1.8.1"); implementation("com.hierynomus:smbj:0.15.0"); testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }
 
 // The app carries the same licence files as the repository, shown on its Licenses screen.
 abstract class CopyLicenses : DefaultTask() {

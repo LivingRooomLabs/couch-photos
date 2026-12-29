@@ -34,8 +34,9 @@ internal object CouchTheme {
   addState(intArrayOf(),shape(fill,if(primary)INK else LINE,1f))
  }
  val tint:ColorStateList get()=ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),intArrayOf(COUCH,MUTED))
+ val protects get()=android.os.Build.HARDWARE !in listOf("ranchu","goldfish")
  /** Keeps passwords and family photos out of screenshots and recordings, except on a developer's emulator. */
  fun protect(window:Window?){
-  if(android.os.Build.HARDWARE !in listOf("ranchu","goldfish"))window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  if(protects)window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
  }
 }

@@ -13,6 +13,18 @@ object PhotoDecoding {
   val decoded=decode(BitmapFactory.Options().apply{inSampleSize=BitmapPolicy.coarseSample(bounds.outWidth,bounds.outHeight,size)}) ?: return null
   return Bitmap.createScaledBitmap(decoded,size.first,size.second,true).also{if(it!==decoded)decoded.recycle()}
  }
+ /** Decodes a camera's original file, turned the right way up, no larger than the screen. */
+ fun original(bytes:ByteArray,scratch:File):Bitmap? {
+  if(android.os.Build.VERSION.SDK_INT>=28)return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))){decoder,info,_->
+   val size=BitmapPolicy.fitted(info.size.width,info.size.height)
+   decoder.setTargetSize(size.first,size.second);decoder.allocator=android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+  }
+  try{scratch.writeBytes(bytes);return load(scratch)}finally{scratch.delete()}
+ }
+ /** When the camera says the photo was taken, in wall-clock seconds, or null. */
+ fun taken(bytes:ByteArray):Long? = try{android.media.ExifInterface(bytes.inputStream()).let{exif->
+  FolderPolicy.taken(exif.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL)) ?: FolderPolicy.taken(exif.getAttribute(android.media.ExifInterface.TAG_DATETIME))
+ }}catch(_:Exception){null}
  fun load(file:File,maxWidth:Int=1920,maxHeight:Int=1080):Bitmap? {
   val decoded=fit(maxWidth,maxHeight){BitmapFactory.decodeFile(file.path,it)} ?: return null
   val orientation=try{android.media.ExifInterface(file.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,1)}catch(_:Exception){1}

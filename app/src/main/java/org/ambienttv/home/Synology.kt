@@ -96,6 +96,13 @@ class Synology(val base: String, private val sid: String = "") {
  /** The single item at a position in the list, or null past its end. */
  fun itemAt(space:PhotoSpace,person:Int?,offset:Int):JSONObject? =
   call("${space.api}.Browse.Item","list",scope(person)+mapOf("offset" to "$offset","limit" to "1","additional" to "[\"thumbnail\",\"person\"]"),7).getJSONArray("list").optJSONObject(0)
+ /** The same two questions for videos only. A NAS too old for this filter refuses with an [ApiFailure]. */
+ private fun videos(person:Int?)=mapOf("item_type" to "[-2]")+(if(person==null)emptyMap() else mapOf("person" to "[$person]"))
+ fun videoCount(space:PhotoSpace,person:Int?):Int = call("${space.api}.Browse.Item","count_with_filter",videos(person),2).getInt("count")
+ fun videoAt(space:PhotoSpace,person:Int?,offset:Int):JSONObject? =
+  call("${space.api}.Browse.Item","list_with_filter",videos(person)+mapOf("offset" to "$offset","limit" to "1","additional" to "[\"thumbnail\",\"person\",\"video_convert\"]"),2).getJSONArray("list").optJSONObject(0)
+ /** Where a video can be read, best first, and the cookie that must go with it. */
+ fun addresses(clip:VideoClip):Pair<List<String>,String> = clip.queries().map{"$reached/webapi/entry.cgi?$it"} to "id=$sid"
  fun thumbnail(item: JSONObject,space:PhotoSpace=PhotoSpace.PERSONAL): ByteArray {
   val thumb=item.optJSONObject("additional")?.optJSONObject("thumbnail")
   val unit=thumb?.optInt("unit_id",item.getInt("id")) ?: item.getInt("id")

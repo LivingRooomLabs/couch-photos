@@ -47,9 +47,11 @@ class PhotoDreamService:DreamService() {
   override fun run() {
    if(!active) return
    val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
-   if(!DreamPolicy.mayRun(audio.isMusicActive)) { finish();return }
+   if(!DreamPolicy.mayRun(audio.isMusicActive && !video.audible())) { finish();return }
    val now=SystemClock.elapsedRealtime()
-   if(now>=nextFrame && !rendering) { 
+   if(video.busy || lookingForVideo) { /* The photos wait underneath. */ }
+   else if(now>=nextFrame && !rendering && VideoPolicy.due(videoEvery,sinceVideo,clips.size))startVideo()
+   else if(now>=nextFrame && !rendering) { 
     val collage=picture as? CollageView
     if(collage!=null){nextFrame=now+CollagePolicy.interval(collage.cells.size,stay);renderTile(collage)} else {nextFrame=now+stay;render()}
    }
@@ -76,8 +78,47 @@ class PhotoDreamService:DreamService() {
    else->HeroDreamView(this)
   }
   heroStyle=picture is HeroDreamView
-  setContentView(picture as View)
+  video=VideoStage(this,CouchTheme.protects)
+  setContentView(android.widget.FrameLayout(this).apply{addView(picture as View);addView(video)})
  }
+ private lateinit var video:VideoStage
+ private var videoEvery=0
+ private var clips=emptyList<VideoClip>()
+ /** Photos shown since the last video. */
+ private var sinceVideo=0
+ private var lookingForVideo=false
+ /** Plays the next video if the NAS answers. Otherwise the photos go on, and it is tried again after the usual number. */
+ private fun startVideo() {
+  sinceVideo=0;lookingForVideo=true
+  val token=generation;val prefs=getSharedPreferences("dream",0)
+  val at=VideoPolicy.next(prefs.getInt("videoCursor",0),clips.size);val clip=clips[at]
+  prefs.edit().putInt("videoCursor",at+1).apply()
+  worker.execute {
+   fun request(places:List<String>,source:androidx.media3.datasource.DataSource.Factory,close:()->Unit)=
+    VideoStage.Request(places,source,close,PhotoCaption.lines(clip.taken,System.currentTimeMillis(),null)?.first,AppPreferences.videoSound(this),AppPreferences.videoSeconds(this))
+   val request=try{
+    if(clip.inFolder)SharedFolder.saved(applicationContext)?.let{folder->
+     // Closing a connection talks to the network, so it is done on a thread of its own.
+     request(listOf(android.net.Uri.Builder().scheme("smb").authority("folder").appendPath(clip.path.substringAfterLast('\\')).toString()),FolderVideo.Factory(folder,clip.path)){Thread{folder.close()}.start()}
+    } else Photos.session(applicationContext)?.addresses(clip)?.let{(places,cookie)->request(places,VideoStage.web(cookie)){}}
+   }catch(_:Exception){null}
+   handler.post {
+    if(!active || token!=generation){request?.close?.invoke();return@post}
+    lookingForVideo=false
+    if(request==null){soon();return@post}
+    video.play(request){shown->
+     if(active && token==generation) {
+      val state=getSharedPreferences("dream-state",0);val name=if(shown)"videosShown" else "videosSkipped"
+      state.edit().putInt(name,state.getInt(name,0)+1).apply()
+      clips=Photos.clips(this)
+      soon()
+     }
+    }
+   }
+  }
+ }
+ /** Moves on to the next photo a moment from now. */
+ private fun soon(){nextFrame=SystemClock.elapsedRealtime()+2000;handler.removeCallbacks(tick);handler.post(tick)}
  private var stay=DreamPolicy.INTERVAL
  private val sequence=SlideSequence()
  override fun onDreamingStarted() {
@@ -87,6 +128,7 @@ class PhotoDreamService:DreamService() {
   val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
   if(audio.isMusicActive) { finish();return }
   active=true;generation++;nextFrame=0;onTiles=arrayOfNulls(0);turns.clear();rounds=0
+  videoEvery=AppPreferences.videoEvery(this);clips=if(videoEvery>0)Photos.clips(this) else emptyList();sinceVideo=0;lookingForVideo=false
   val files=Photos.currentFiles(this);sequenceGeneration=files.firstOrNull()?.name?.substringBefore('-').orEmpty()
   val sequencePrefs=getSharedPreferences("dream",0)
   startIndex=PhotoPoolPolicy.startCursor(sequencePrefs.getString("cursorGeneration","").orEmpty(),sequenceGeneration,sequencePrefs.getInt("cursor",0),files.size)
@@ -141,12 +183,14 @@ class PhotoDreamService:DreamService() {
      rounds=0;lastTurn=-1
      if(tiles.isNotEmpty()){onTiles=arrayOfNulls(number);tiles.forEach{(name,tile)->onTiles[tile.place]=name};collage.rearrange(cells,tiles.map{it.second})}
     } else tiles.forEach{(name,tile)->onTiles[tile.place]=name;collage.put(tile)}
-    moveOn(at-start,files.size,currentGeneration)
+    moveOn(at-start,files.size,currentGeneration,if(places.size>1)1 else places.size)
    }
   }
  }
  /** Remembers the place in the random order, and asks for a new set once this one has been seen. */
- private fun moveOn(advance:Int,size:Int,key:String) {
+ private fun moveOn(advance:Int,size:Int,key:String,changes:Int=advance) {
+  // A collage filled all at once counts as one change, so a video never follows right behind it.
+  sinceVideo+=changes;if(videoEvery>0)clips=Photos.clips(this)
   val store=getSharedPreferences("state",0)
   if(startIndex+advance>=size && store.getLong("libraryCount",0)>size)store.edit().putBoolean("poolShown",true).apply()
   startIndex=PhotoPoolPolicy.nextCursor(startIndex,advance,size)
@@ -235,6 +279,7 @@ class PhotoDreamService:DreamService() {
  }
  private fun stop() {
   active=false;generation++;rendering=false;handler.removeCallbacks(tick)
+  if(::video.isInitialized)video.stop()
   val draws=if(::picture.isInitialized) picture.backgroundDraws else 0
   if(::picture.isInitialized) picture.clear()
   getSharedPreferences("dream-state",0).edit().putBoolean("active",false).putBoolean("backgroundMotion",false).putInt("backgroundDraws",draws).putLong("stoppedAt",System.currentTimeMillis()).apply()
