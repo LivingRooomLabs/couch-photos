@@ -1,34 +1,64 @@
 # Couch Photos
 
-A screensaver for Google TV and Android TV that shows random photos from Synology Photos on your own NAS: everything,
-or only the people you choose. It works alongside Projectivy Launcher, which stays the home screen.
+Turn your TV into a picture frame for your own photos and videos. Couch Photos is a screensaver for Google TV and
+Android TV that picks at random from **Synology Photos**, a **shared folder** on any PC or NAS, or both.
 
 **[Download the latest APK](https://github.com/LivingRooomLabs/couch-photos/releases/latest)** · Android 8 or newer ·
-Free software under the [GNU AGPL-3.0](LICENSE)
+Free software under the [GNU AGPL-3.0](LICENSE) · No ads, accounts or tracking
 
 ![Six photos of different shapes in a collage, with the time and date in the corner](docs/collage-6.jpg)
 
-## What it does
+## Highlights
 
-- **All photos, or only the people you choose.** Tick any number of the people named in Synology Photos, from your
-  Personal Space, the Shared Space or both.
-- **Truly random.** Each photo in the library is equally likely, old or new. A photo of two chosen people counts once.
-- **One photo or several.** Show photos full screen, framed, or in a collage of 3 to 6. The number can also vary at
-  random.
-- **Collages never crop.** Every photo is shown whole, and they change one at a time.
-- **You set the pace.** Each photo stays from 10 seconds to 10 minutes.
-- **Videos too, if you like.** A video can play after every 5, 10 or 20 photos: whole, for as long as you allow, and
-  silent unless you switch sound on. Off until you choose it.
-- **A shared folder, with or without Synology Photos.** Photos and videos can also come from a folder shared by a PC or
-  any NAS (SMB). With both set up, choose half from each, every photo equally likely, or only one of them.
-- **Set it up from your phone.** Scan the QR code on the TV instead of typing with the remote.
-- **Works while the NAS is off.** 150 photos at a time are kept on the TV. A new random set is drawn when they have all
-  been shown, or after 6 hours. Videos are streamed, so they need the NAS.
-- **Optional extras:** evening dimming, an earliest date, weather, and use as Projectivy's wallpaper.
+- 🖼️ **Collages that never crop.** Up to 6 whole photos at once, changing one at a time.
+- 👪 **Only the people you choose.** Pick from the people already named in Synology Photos.
+- 🎲 **Truly random.** Picks from your whole library, old photos as readily as new ones.
+- 🎬 **Videos between photos.** Silent unless you want sound. *New in 1.2*
+- 📁 **Any shared folder.** Works with or without a Synology NAS. *New in 1.2*
+- 📱 **Set up from your phone.** Scan a QR code instead of typing with the remote.
+- 🔌 **Keeps going when the NAS is off.** 150 photos at a time are kept on the TV.
 
-PNG files (usually screenshots) are left out.
+## New in 1.2
 
-## Screenshots
+**Videos.** A video can play after every 5, 10 or 20 photos. It is shown whole, for up to 15 seconds, 30 seconds or a
+minute, or to the end. Sound is off until you switch it on, and so are videos.
+
+![Video settings: how often a video plays, the longest it plays, and sound](docs/videos.png)
+
+**Shared folders.** Show photos and videos from a folder shared by a Windows PC or any NAS (SMB), including the folders
+inside it. The app only ever reads the folder.
+
+![Shared folder form with an address, username and password](docs/shared-folder.png)
+
+**Mix the two.** With both Synology Photos and a shared folder set up, choose half from each, every photo equally likely,
+or only one of them. If one is off, the other carries on.
+
+![Choice of where photos come from: both, Synology Photos only, or the shared folder only](docs/sources.png)
+
+## All features
+
+**What it shows**
+
+- All photos, or any number of named people, from your Personal Space, the Shared Space or both. Choosing people applies
+  to Synology Photos; a plain folder has no names.
+- Each photo is equally likely, unless you choose half from each source. A photo of two chosen people counts once.
+- An optional earliest date, to leave out older photos.
+- PNG files (usually screenshots) are left out.
+
+**How it looks**
+
+- One photo full screen, 1 to 3 framed, or a collage of 3, 4, 5 or 6. The number can also vary at random.
+- Each photo stays from 10 seconds to 10 minutes.
+- The time and date, optional weather, and optional dimming from 9 PM to 7 AM.
+
+**How it fits in**
+
+- It runs as the TV's own screensaver, alongside Projectivy Launcher, which stays the home screen. It can supply
+  Projectivy's wallpaper too.
+- A new random set is drawn when all 150 photos have been shown, or after 6 hours. Videos are streamed, so they need the
+  NAS or PC to be on.
+
+## More screenshots
 
 **Three photos: two stacked, and one with the other half to itself**
 
@@ -40,13 +70,13 @@ PNG files (usually screenshots) are left out.
 
 **Choose how long each photo stays, and how many show at a time**
 
-![Photos and timing screen with durations from 10 seconds to 10 minutes](docs/photos-and-timing.png)
+![Photos, videos and timing screen with durations from 10 seconds to 10 minutes](docs/photos-and-timing.png)
 
 **The same choices on your phone**
 
 <img src="docs/phone.png" width="320" alt="Phone page with the choice of all photos or chosen people">
 
-The pictures are the app's AI-generated demo scenery, and the names are made up.
+The pictures are the app's AI-generated demo scenery, and the names, addresses and logins are made up.
 
 ## What you need
 
@@ -61,7 +91,7 @@ Shared folders have so far been tested only on an emulator with a test server.
 
 1. Install the APK from [Releases](https://github.com/LivingRooomLabs/couch-photos/releases/latest) on the TV and open
    **Couch Photos**.
-2. Scan the QR code with a phone on the same Wi-Fi, or use the remote. Enter the NAS address, such as
+2. Scan the QR code with a phone on the same Wi-Fi, or use the remote. For Synology Photos, enter the NAS address, such as
    `http://192.168.1.20:5000` or `http://synology:5000`, and sign in with your Synology account.
 3. Choose **All photos** or **Only people I choose**.
 4. Choose the layout and how long photos stay under **Photos, videos and timing**.
